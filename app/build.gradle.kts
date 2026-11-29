@@ -5,14 +5,14 @@ plugins {
 
 android {
     namespace = "com.purpharma.controlkeyboard"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.purpharma.controlkeyboard"
         minSdk = 23
-        targetSdk = 35
-        versionCode = 4
-        versionName = "1.3"
+        targetSdk = 36
+        versionCode = 5
+        versionName = "1.4"
     }
 
     signingConfigs {
