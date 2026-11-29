@@ -25,6 +25,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import android.widget.Button
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.Space
@@ -38,6 +39,7 @@ class ControlKeyboardService : InputMethodService() {
     private var arabicOn = false
     private var numberPage = false
     private var symbolPage = 0
+    private var programmingMode = false
 
     // browserMode: the target app is a web browser (e.g. Cloudflare's Monaco editor).
     // In that mode we send real Ctrl key events instead of context-menu actions,
@@ -75,10 +77,13 @@ class ControlKeyboardService : InputMethodService() {
         }
     }
 
-    private val modifierButtons = mutableMapOf<String, Button>()
+    private val modifierButtons = mutableMapOf<String, MutableList<Button>>()
     private val letterButtons = mutableMapOf<String, Button>()
     private val lastActive = mutableMapOf<String, Boolean>()
     private var languageButton: Button? = null
+    private val languageButtons = mutableListOf<Button>()
+    private lateinit var dailyPanel: LinearLayout
+    private lateinit var programmingPanel: LinearLayout
     private var topShiftButton: Button? = null
     private var symbolPageButton: Button? = null
     private var allButton: Button? = null
@@ -223,6 +228,7 @@ class ControlKeyboardService : InputMethodService() {
 
     override fun onCreateInputView(): View {
         modifierButtons.clear()
+        languageButtons.clear()
         letterButtons.clear()
         suggestionButtons.clear()
         lastActive.clear()
@@ -249,10 +255,25 @@ class ControlKeyboardService : InputMethodService() {
             }
         }
 
-        addControlRow(root, listOf("ESC", "SHIFT", "ALT", "CTRL"))
-        addControlRow(root, listOf("HOME", "END", "DEL"))
-        addArrowLanguageRow(root)
-        addControlRow(root, listOf("LINE", "ALL", "COPY", "CUT", "PASTE", "REPL", "CLR"))
+        dailyPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        programmingPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }
+
+        // Daily toolbar: language, emoji glyphs rendered by the device, and programming switch.
+        addControlRow(dailyPanel, listOf("LANG", "SHIFT", "😊", "</>"))
+
+        // Existing control actions are grouped in a separate programming-only panel.
+        addControlRow(programmingPanel, listOf("DAILY", "ESC", "SHIFT", "ALT", "CTRL"))
+        addControlRow(programmingPanel, listOf("HOME", "END", "DEL", "TAB"))
+        addArrowLanguageRow(programmingPanel)
+        addControlRow(programmingPanel, listOf("LINE", "ALL", "COPY", "CUT", "PASTE", "REPL", "CLR"))
+        addControlRow(programmingPanel, listOf("(", ")", "{", "}", "[", "]", ";", ":", "'", "\""))
+        addControlRow(programmingPanel, listOf("=", "+", "-", "*", "/", "%", "!", "?", "&", "|"))
+        addControlRow(programmingPanel, listOf("<", ">", "_", "\\", "`", "~", "^", "#", "@", "$"))
 
         lettersPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -293,8 +314,10 @@ class ControlKeyboardService : InputMethodService() {
 
         rebuildNumberRows()
 
-        root.addView(lettersPanel)
-        root.addView(numbersPanel)
+        dailyPanel.addView(lettersPanel)
+        dailyPanel.addView(numbersPanel)
+        root.addView(dailyPanel)
+        root.addView(programmingPanel)
 
         updateKeyboard()
         return root
@@ -314,9 +337,13 @@ class ControlKeyboardService : InputMethodService() {
             val button = makeButton(key, 12f, 38)
 
             if (key in listOf("CTRL", "SHIFT", "ALT")) {
-                modifierButtons[key] = button
+                modifierButtons.getOrPut(key) { mutableListOf() }.add(button)
             }
             if (key == "SHIFT") topShiftButton = button
+            if (key == "LANG") {
+                languageButton = button
+                languageButtons.add(button)
+            }
             if (key == "PAGE") symbolPageButton = button
             if (key == "ALL") allButton = button
 
@@ -325,7 +352,11 @@ class ControlKeyboardService : InputMethodService() {
             } else {
                 button.setOnClickListener {
                     buzz(it)
-                    handleKey(key)
+                    when (key) {
+                        "😊" -> showEmojiPicker(button)
+                        "</>", "DAILY" -> toggleProgrammingMode(button)
+                        else -> handleKey(key)
+                    }
                 }
                 when (key) {
                     ".", "," -> button.setOnLongClickListener { longPressFor(button, key) }
@@ -358,6 +389,7 @@ class ControlKeyboardService : InputMethodService() {
 
         val lang = makeButton("عربي", 12f, 90)
         languageButton = lang
+        languageButtons.add(lang)
         lang.setOnClickListener { buzz(it); handleKey("LANG") }
         row.addView(lang, LinearLayout.LayoutParams(0, vdp(96), 1f).apply {
             setMargins(dp(2), dp(2), dp(2), dp(2))
@@ -420,7 +452,7 @@ class ControlKeyboardService : InputMethodService() {
             )
 
             if (key == "CAPS") {
-                modifierButtons["CAPS"] = button
+                modifierButtons.getOrPut("CAPS") { mutableListOf() }.add(button)
                 button.setOnClickListener {
                     buzz(it)
                     capsLock = !capsLock
@@ -558,7 +590,7 @@ class ControlKeyboardService : InputMethodService() {
     }
 
     private fun updateKeyboard() {
-        modifierButtons.forEach { (key, button) ->
+        modifierButtons.forEach { (key, buttons) ->
             val active = when (key) {
                 "CTRL" -> ctrlOn
                 "SHIFT" -> shiftOn || capsLock
@@ -566,26 +598,26 @@ class ControlKeyboardService : InputMethodService() {
                 "CAPS" -> capsLock
                 else -> false
             }
-            // Only touch the background when the state actually changed.
-            if (lastActive[key] != active) {
-                lastActive[key] = active
+            buttons.forEach { button ->
                 button.background =
                     if (active) keyBg(activeColor, activePressed)
                     else keyBg(keyColor, keyPressed)
             }
         }
 
-        languageButton?.text = if (arabicOn) "EN" else "عربي"
+        languageButtons.forEach { it.text = if (arabicOn) "EN" else "عربي" }
         symbolPageButton?.text = "${symbolPage + 1}/4"
         allButton?.text = if (forceKeyMode) "ALL*" else "ALL"
         scheduleSuggestionBarUpdate()
 
-        if (::lettersPanel.isInitialized && ::numbersPanel.isInitialized) {
-            lettersPanel.visibility =
-                if (numberPage) View.GONE else View.VISIBLE
+        if (::dailyPanel.isInitialized && ::programmingPanel.isInitialized) {
+            dailyPanel.visibility = if (programmingMode) View.GONE else View.VISIBLE
+            programmingPanel.visibility = if (programmingMode) View.VISIBLE else View.GONE
+        }
 
-            numbersPanel.visibility =
-                if (numberPage) View.VISIBLE else View.GONE
+        if (::lettersPanel.isInitialized && ::numbersPanel.isInitialized) {
+            lettersPanel.visibility = if (numberPage) View.GONE else View.VISIBLE
+            numbersPanel.visibility = if (numberPage) View.VISIBLE else View.GONE
         }
     }
 
@@ -595,7 +627,6 @@ class ControlKeyboardService : InputMethodService() {
         letterButtons.clear()
 
         // The top SHIFT control stays the active modifier in both layouts.
-        topShiftButton?.let { modifierButtons["SHIFT"] = it }
         if (arabicOn) {
             addLetterRow(letterRowsPanel, arabicRow1)
             addLetterRow(letterRowsPanel, arabicRow2)
@@ -921,6 +952,22 @@ class ControlKeyboardService : InputMethodService() {
         uiHandler.postDelayed(task, 150)
     }
 
+    private fun toggleProgrammingMode(v: View) {
+        programmingMode = !programmingMode
+        dismissPopup()
+        buzz(v)
+        updateKeyboard()
+    }
+
+    private fun showEmojiPicker(anchor: View) {
+        val emoji = listOf(
+            "😀", "😂", "🥰", "😍", "😘", "😊", "😉", "😭", "😎", "🤔",
+            "👍", "👏", "🙏", "❤️", "🔥", "✨", "🎉", "💯", "🌹", "🤝",
+            "😢", "😡", "🤩", "🙌", "💔", "☀️", "🌙", "⚽", "☕", "🚀"
+        )
+        showPopup(anchor, emoji)
+    }
+
     private fun toggleForceKeyMode(v: View) {
         forceKeyMode = !forceKeyMode
         buzz(v)
@@ -1001,10 +1048,18 @@ class ControlKeyboardService : InputMethodService() {
             )
         }
 
-        val width = items.size * dp(44) + dp(8)
+        val scroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(row, HorizontalScrollView.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.MATCH_PARENT
+            ))
+        }
+        val desiredWidth = items.size * dp(44) + dp(8)
+        val width = minOf(desiredWidth, resources.displayMetrics.widthPixels - dp(16))
         val height = dp(44) + dp(4) + dp(8)
 
-        val pw = PopupWindow(row, width, height)
+        val pw = PopupWindow(scroll, width, height)
         pw.isOutsideTouchable = true
         pw.isFocusable = false
         pw.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
