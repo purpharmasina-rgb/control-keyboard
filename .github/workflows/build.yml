@@ -1,4 +1,5 @@
 name: Build Control Keyboard APK and AAB
+# Build on release-v1.4 for device testing
 
 on:
   workflow_dispatch:
