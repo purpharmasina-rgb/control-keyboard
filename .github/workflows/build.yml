@@ -1,5 +1,5 @@
-name: Build Control Keyboard APK and AAB
-# Build on release-v1.4 for device testing
+name: Build Control Keyboard 1.5 APK and AAB
+# Build the current mobile release on main for device testing
 
 on:
   workflow_dispatch:
@@ -52,7 +52,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: control-keyboard-v1.4-apk
+          name: control-keyboard-v1.5-apk
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
@@ -60,7 +60,7 @@ jobs:
       - name: Upload AAB
         uses: actions/upload-artifact@v4
         with:
-          name: control-keyboard-v1.4-aab
+          name: control-keyboard-v1.5-aab
           path: app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 14
@@ -75,14 +75,14 @@ jobs:
       - name: Download APK artifact
         uses: actions/download-artifact@v4
         with:
-          name: control-keyboard-v1.4-apk
+          name: control-keyboard-v1.5-apk
           path: release
 
       - name: Publish GitHub prerelease
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: control-keyboard-build-${{ github.run_number }}
-          name: Control Keyboard build ${{ github.run_number }}
+          tag_name: control-keyboard-1.5-build-${{ github.run_number }}
+          name: Control Keyboard 1.5 build ${{ github.run_number }}
           files: release/app-release.apk
           prerelease: true
           generate_release_notes: true
