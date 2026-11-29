@@ -509,6 +509,7 @@ class ControlKeyboardService : InputMethodService() {
                 0, vdp(44), 1f
             ).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) })
         }
+        operations.addView(Space(this), LinearLayout.LayoutParams(1, vdp(44)))
         body.addView(operations, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
 
         val grid = LinearLayout(this).apply {
@@ -532,6 +533,7 @@ class ControlKeyboardService : InputMethodService() {
                             "ABC" -> handleKey("ABC")
                             "PAGE" -> handleKey("PAGE")
                             "ENTER" -> handleKey("ENTER")
+                            "!?#" -> showPopup(button, listOf("!", "?", "#", "$", "%", "&"))
                             else -> handleKey(key)
                         }
                     }
@@ -546,7 +548,7 @@ class ControlKeyboardService : InputMethodService() {
         addGridRow(listOf("4", "5", "6", "⌫"))
         addGridRow(listOf("7", "8", "9", "ENTER"))
         addGridRow(listOf("ABC", ",", "0", "="))
-        addGridRow(listOf("PAGE", "!?#", ".", ""))
+        addGridRow(listOf("PAGE", "!?#", "."))
         body.addView(grid, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 3f))
         root.addView(body)
     }
