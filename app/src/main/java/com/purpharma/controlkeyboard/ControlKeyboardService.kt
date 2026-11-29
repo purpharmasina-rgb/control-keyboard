@@ -1,48 +1,244 @@
-
 package com.purpharma.controlkeyboard
 
-import android.inputmethodservice.InputMethodService
+import android.content.ClipDescription
+import android.content.ClipboardManager
+import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
+import android.inputmethodservice.InputMethodService
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
-import android.view.KeyEvent
-import android.view.View
+import android.text.InputType
+import android.text.TextUtils
 import android.view.Gravity
-import android.view.inputmethod.InputConnection
+import android.view.HapticFeedbackConstants
+import android.view.KeyCharacterMap
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowInsets
+import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.ExtractedTextRequest
+import android.view.inputmethod.InputConnection
 import android.widget.Button
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
+import android.widget.PopupWindow
 import android.widget.Space
 
 class ControlKeyboardService : InputMethodService() {
 
     private var shiftOn = false
+    private var capsLock = false
     private var ctrlOn = false
     private var altOn = false
     private var arabicOn = false
     private var numberPage = false
+    private var symbolPage = 0
+    private var programmingMode = false
 
-    private val modifierButtons = mutableMapOf<String, Button>()
+    // browserMode: the target app is a web browser (e.g. Cloudflare's Monaco editor).
+    // In that mode we send real Ctrl key events instead of context-menu actions,
+    // because the editor keeps only the current line in its hidden text field.
+    // forceKeyMode: manual override, toggled by long-pressing ALL.
+    private var browserMode = false
+    private var forceKeyMode = false
+    private val keyMode: Boolean get() = browserMode || forceKeyMode
+
+    // vScale shrinks key heights (never font sizes) in landscape / short screens.
+    private var vScale = 1f
+
+    private val uiHandler = Handler(Looper.getMainLooper())
+    private var popup: PopupWindow? = null
+    private var activeRepeat: Runnable? = null
+    private var pendingInputAction: Runnable? = null
+    private var suggestionUpdateRunnable: Runnable? = null
+    private var lastLearnedFingerprint: String? = null
+    private lateinit var suggestionPanel: LinearLayout
+    private val suggestionButtons = mutableListOf<Button>()
+    private val suggestionEngine by lazy { OfflineSuggestionEngine.get(this) }
+
+    // Clipboard chip state. Only a short preview is kept in memory, never persisted,
+    // and never fed into learning.
+    private val clipboardManager by lazy { getSystemService(CLIPBOARD_SERVICE) as ClipboardManager }
+    private var clipboardListenerRegistered = false
+    private var clipPreview: String? = null
+    private var clipChangedAt = 0L
+    private var usedClipHash = 0
+    private val clipboardListener = ClipboardManager.OnPrimaryClipChangedListener {
+        uiHandler.post {
+            clipChangedAt = System.currentTimeMillis()
+            usedClipHash = 0
+            refreshClipboardPreview()
+        }
+    }
+
+    private val modifierButtons = mutableMapOf<String, MutableList<Button>>()
     private val letterButtons = mutableMapOf<String, Button>()
+    private val lastActive = mutableMapOf<String, Boolean>()
     private var languageButton: Button? = null
+    private val languageButtons = mutableListOf<Button>()
+    private lateinit var dailyPanel: LinearLayout
+    private lateinit var programmingPanel: LinearLayout
+    private var topShiftButton: Button? = null
+    private var symbolPageButton: Button? = null
+    private var allButton: Button? = null
 
     private lateinit var lettersPanel: LinearLayout
+    private lateinit var letterRowsPanel: LinearLayout
     private lateinit var numbersPanel: LinearLayout
 
-    private val arabic = mapOf(
-        "Q" to "ض", "W" to "ص", "E" to "ث",
-        "R" to "ق", "T" to "ف", "Y" to "غ",
-        "U" to "ع", "I" to "ه", "O" to "خ",
-        "P" to "ح", "A" to "ش", "S" to "س",
-        "D" to "ي", "F" to "ب", "G" to "ل",
-        "H" to "ا", "J" to "ت", "K" to "ن",
-        "L" to "م", "Z" to "ئ", "X" to "ء",
-        "C" to "ؤ", "V" to "ر", "B" to "لا",
-        "N" to "ى", "M" to "ة"
+    private val keyColor = Color.rgb(75, 75, 75)
+    private val keyPressed = Color.rgb(125, 125, 125)
+    private val activeColor = Color.rgb(35, 105, 190)
+    private val activePressed = Color.rgb(75, 145, 230)
+
+    private val keyFlags = KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE
+    private val ctrlMeta = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
+    private val shiftMeta = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
+    private val altMeta = KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON
+
+    private val repeatKeys = setOf("←", "→", "↑", "↓", "BACK", "DEL")
+    private val suggestionTokenSplit = Regex("[\\s،؛؟,.!;:]+")
+    private val learningTokenSplit = Regex("[^\\p{L}\\p{N}'\u2019]+")
+
+    private val browserPackages = setOf(
+        "com.android.chrome", "com.chrome.beta", "com.chrome.dev", "com.chrome.canary",
+        "org.chromium.chrome", "org.mozilla.firefox", "org.mozilla.firefox_beta",
+        "org.mozilla.fenix", "com.brave.browser", "com.microsoft.emmx",
+        "com.sec.android.app.sbrowser", "com.sec.android.app.sbrowser.beta",
+        "com.opera.browser", "com.opera.mini.native", "com.kiwibrowser.browser",
+        "com.duckduckgo.mobile.android", "com.vivaldi.browser"
     )
+
+    // Arabic key positions follow the Samsung layout shown by the user.
+    private val arabic = mapOf(
+        "Q" to "ض", "W" to "ص", "E" to "ث", "R" to "ق",
+        "T" to "ف", "Y" to "غ", "U" to "ع", "I" to "ه",
+        "O" to "خ", "P" to "ح", "BRACKET_LEFT" to "ج",
+        "A" to "ش", "S" to "س", "D" to "ي", "F" to "ب",
+        "G" to "ل", "H" to "ا", "J" to "ت", "K" to "ن",
+        "L" to "م", "SEMICOLON" to "ك", "APOSTROPHE" to "ط",
+        "BACKTICK" to "ذ", "X" to "ء", "C" to "ؤ",
+        "V" to "ر", "N" to "ى", "M" to "ة",
+        "COMMA" to "و", "PERIOD" to "ز", "SLASH" to "ظ",
+        "BRACKET_RIGHT" to "د"
+    )
+
+    // Long-press alternatives for Arabic letters (key names follow the map above).
+    private val arabicLetterPopups = mapOf(
+        "H" to listOf("أ", "إ", "آ"),
+        "D" to listOf("ئ"),
+        "V" to listOf("لا"),
+        "X" to listOf(
+            "\u064B", "\u064C", "\u064D", "\u064E",
+            "\u064F", "\u0650", "\u0651", "\u0652"
+        )
+    )
+
+    private val arabicRow1 = listOf(
+        "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "BRACKET_LEFT"
+    )
+    private val arabicRow2 = listOf(
+        "A", "S", "D", "F", "G", "H", "J", "K", "L", "SEMICOLON", "APOSTROPHE"
+    )
+    private val arabicRow3 = listOf(
+        "BACKTICK", "X", "C", "V", "N", "M", "COMMA", "PERIOD", "SLASH", "BRACKET_RIGHT"
+    )
+
+    private companion object {
+        const val CLIP_TAG = "clip"
+        const val EXTRA_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"
+        const val CLIP_MAX_AGE_MS = 5 * 60 * 1000L
+        const val CLIP_MAX_CHARS = 200_000
+        const val CLIP_PREVIEW_CHARS = 28
+        const val REPEAT_START_KEYS_MS = 380L
+        const val REPEAT_START_LETTERS_MS = 520L
+        const val REPEAT_INTERVAL_MS = 60L
+        const val BOUNDARY_CHARS = "،؛؟,.!;:"
+
+        val SENTENCE_ENDERS = charArrayOf('.', '!', '?', '؟')
+        val WHITESPACE = Regex("\\s+")
+
+        val PASSWORD_VARIATIONS = setOf(
+            InputType.TYPE_TEXT_VARIATION_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+        )
+        val PRIVATE_VARIATIONS = PASSWORD_VARIATIONS + setOf(
+            InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+            InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
+            InputType.TYPE_TEXT_VARIATION_URI,
+            InputType.TYPE_TEXT_VARIATION_POSTAL_ADDRESS
+        )
+
+        val EXCLUDED_PACKAGES = setOf("com.foxdebug.acode", "com.aide.ui", "com.rhmsoft.code")
+        val CODE_KEYWORDS = listOf("terminal", "codeeditor", "code_editor", ".ide")
+        val SENSITIVE_KEYWORDS = listOf(
+            "password", "keepass", "bitwarden", "lastpass", "1password",
+            "authenticator", "vault", "wallet", "bank"
+        )
+    }
+
+    // ---------------------------------------------------------------- lifecycle
+
+    override fun onCreate() {
+        super.onCreate()
+        // Loads the dictionary and learned words on a background thread.
+        suggestionEngine.warmUp()
+    }
+
+    // The default full-screen "extract" editor in landscape hides the app being typed into.
+    override fun onEvaluateFullscreenMode(): Boolean = false
+
+    override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        stopRepeat()
+        cancelPendingInputAction()
+        browserMode = (info?.packageName ?: "") in browserPackages
+        lastLearnedFingerprint = null
+        registerClipboardListener()
+        dismissPopup()
+        updateKeyboard()
+    }
+
+    override fun onFinishInputView(finishingInput: Boolean) {
+        stopRepeat()
+        cancelPendingInputAction()
+        cancelSuggestionUpdate()
+        unregisterClipboardListener()
+        clipPreview = null
+        dismissPopup()
+        super.onFinishInputView(finishingInput)
+    }
+
+    override fun onWindowHidden() {
+        stopRepeat()
+        cancelPendingInputAction()
+        cancelSuggestionUpdate()
+        unregisterClipboardListener()
+        clipPreview = null
+        dismissPopup()
+        super.onWindowHidden()
+    }
 
     override fun onCreateInputView(): View {
         modifierButtons.clear()
+        languageButtons.clear()
         letterButtons.clear()
+        suggestionButtons.clear()
+        lastActive.clear()
+
+        val cfg = resources.configuration
+        vScale = when {
+            cfg.orientation == Configuration.ORIENTATION_LANDSCAPE -> 0.62f
+            cfg.screenHeightDp in 1..639 -> 0.86f
+            else -> 1f
+        }
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -50,33 +246,65 @@ class ControlKeyboardService : InputMethodService() {
             setBackgroundColor(Color.rgb(30, 30, 30))
         }
 
-        addControlRow(root, listOf("CTRL", "SHIFT", "ALT", "ESC"))
-        addControlRow(root, listOf("HOME", "END", "DEL", "←", "→"))
-        addControlRow(root, listOf("↑", "↓", "TAB", "LANG"))
+        // Android 15+ (targetSdk 35+): keep the bottom row clear of the navigation bar.
+        if (Build.VERSION.SDK_INT >= 35) {
+            root.setOnApplyWindowInsetsListener { v, insets ->
+                val bottom = insets.getInsets(WindowInsets.Type.navigationBars()).bottom
+                v.setPadding(dp(3), dp(4), dp(3), dp(4) + bottom)
+                insets
+            }
+        }
 
-        addControlRow(root, listOf("LINE", "ALL", "COPY", "CUT", "PASTE"))
+        dailyPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        programmingPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }
+
+        // Shared toolbar stays in the same position in daily and programming modes.
+        addControlRow(root, listOf("LANG", "SHIFT", "😊", "</>"))
+
+        // Programming tools remain independent; the shared toolbar handles mode/language.
+        addControlRow(programmingPanel, listOf("ESC", "ALT", "CTRL"))
+        addControlRow(programmingPanel, listOf("HOME", "END", "DEL", "TAB"))
+        addArrowLanguageRow(programmingPanel)
+        addControlRow(programmingPanel, listOf("LINE", "ALL", "COPY", "CUT", "PASTE", "REPL", "CLR"))
+        addControlRow(programmingPanel, listOf("(", ")", "{", "}", "[", "]", ";", ":", "'", "\""))
+        addControlRow(programmingPanel, listOf("=", "+", "-", "*", "/", "%", "!", "?", "&", "|"))
+        addControlRow(programmingPanel, listOf("<", ">", "_", "\\", "`", "~", "^", "#", "@", "$"))
 
         lettersPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
 
-        addLetterRow(
-            lettersPanel,
-            listOf("Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P")
-        )
+        // One bar for both the clipboard chip (first slot, when available) and suggestions.
+        suggestionPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            visibility = View.INVISIBLE
+        }
+        repeat(3) {
+            val slot = makeButton("", 15f, 34)
+            slot.visibility = View.INVISIBLE
+            slot.setOnClickListener { v ->
+                if (v.tag == CLIP_TAG) insertClipboardText()
+                else applySuggestion((v as Button).text.toString())
+            }
+            suggestionButtons.add(slot)
+            suggestionPanel.addView(slot, LinearLayout.LayoutParams(0, vdp(34), 1f).apply {
+                setMargins(dp(2), dp(2), dp(2), dp(2))
+            })
+        }
 
-        addLetterRow(
-            lettersPanel,
-            listOf("A", "S", "D", "F", "G", "H", "J", "K", "L"),
-            centered = true
-        )
-
-        addLetterRow(
-            lettersPanel,
-            listOf("Z", "X", "C", "V", "B", "N", "M"),
-            shiftAndBack = true
-        )
-
+        letterRowsPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        lettersPanel.addView(suggestionPanel)
+        lettersPanel.addView(letterRowsPanel)
+        rebuildLetterRows()
         addControlRow(lettersPanel, listOf("123", ",", "SPACE", ".", "ENTER"))
 
         numbersPanel = LinearLayout(this).apply {
@@ -84,41 +312,112 @@ class ControlKeyboardService : InputMethodService() {
             visibility = View.GONE
         }
 
-        addNumberRow(numbersPanel, listOf("1", "2", "3", "4", "5"))
-        addNumberRow(numbersPanel, listOf("6", "7", "8", "9", "0"))
-        addControlRow(numbersPanel, listOf("ABC", "-", "/", ":", "ENTER"))
+        rebuildNumberRows()
 
-        root.addView(lettersPanel)
-        root.addView(numbersPanel)
+        dailyPanel.addView(lettersPanel)
+        dailyPanel.addView(numbersPanel)
+        root.addView(dailyPanel)
+        root.addView(programmingPanel)
 
         updateKeyboard()
         return root
     }
 
+    // ---------------------------------------------------------------- building UI
+
     private fun addControlRow(root: LinearLayout, keys: List<String>) {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
+            // Keep the authored key order stable on RTL Android locales.
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
         }
 
         keys.forEach { key ->
             val button = makeButton(key, 12f, 38)
 
             if (key in listOf("CTRL", "SHIFT", "ALT")) {
-                modifierButtons[key] = button
+                modifierButtons.getOrPut(key) { mutableListOf() }.add(button)
             }
-            if (key == "LANG") languageButton = button
+            if (key == "SHIFT") topShiftButton = button
+            if (key == "LANG") {
+                languageButton = button
+                languageButtons.add(button)
+            }
+            if (key == "PAGE") symbolPageButton = button
+            if (key == "ALL") allButton = button
 
-            button.setOnClickListener { handleKey(key) }
+            if (key in repeatKeys) {
+                attachRepeat(button, key)
+            } else {
+                button.setOnClickListener {
+                    buzz(it)
+                    when (key) {
+                        "😊" -> showEmojiPicker(button)
+                        "</>", "DAILY" -> toggleProgrammingMode(button)
+                        else -> handleKey(key)
+                    }
+                }
+                when (key) {
+                    ".", "," -> button.setOnLongClickListener { longPressFor(button, key) }
+                    "ALL" -> button.setOnLongClickListener {
+                        toggleForceKeyMode(button)
+                        true
+                    }
+                }
+            }
 
+            val keyWeight = if (key == "SPACE") 2.5f else 1f
             row.addView(
                 button,
-                LinearLayout.LayoutParams(0, dp(38), 1f).apply {
+                LinearLayout.LayoutParams(0, vdp(38), keyWeight).apply {
                     setMargins(dp(2), dp(2), dp(2), dp(2))
                 }
             )
         }
 
+        root.addView(row)
+    }
+
+    // LANG on the far left; the four arrows form a cross around TAB.
+    private fun addArrowLanguageRow(root: LinearLayout) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+        }
+
+        val cluster = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+        }
+        fun clusterRow(left: String?, center: String, right: String?) {
+            val line = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                layoutDirection = View.LAYOUT_DIRECTION_LTR
+            }
+            val single = left == null && right == null
+            if (single) addSpacer(line, 1f)
+            val keys = if (single) listOf(center) else listOf(left, center, right)
+            keys.forEach { key ->
+                val button = makeButton(key ?: "", if (key == "TAB") 12f else 16f, 30)
+                if (key == "TAB") button.setOnClickListener { buzz(it); handleKey("TAB") }
+                else attachRepeat(button, key!!)
+                line.addView(button, LinearLayout.LayoutParams(0, vdp(30), 1f).apply {
+                    setMargins(dp(2), dp(1), dp(2), dp(1))
+                })
+            }
+            if (single) addSpacer(line, 1f)
+            cluster.addView(line, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, vdp(32)
+            ))
+        }
+        clusterRow(null, "↑", null)
+        clusterRow("←", "TAB", "→")
+        clusterRow(null, "↓", null)
+        row.addView(cluster, LinearLayout.LayoutParams(0, vdp(96), 1f))
         root.addView(row)
     }
 
@@ -126,48 +425,67 @@ class ControlKeyboardService : InputMethodService() {
         root: LinearLayout,
         keys: List<String>,
         centered: Boolean = false,
-        shiftAndBack: Boolean = false
+        backOnly: Boolean = false,
+        sideSpacerWeight: Float = 0.5f
     ) {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
         }
 
-        if (centered) addSpacer(row, 0.5f)
-
-        if (shiftAndBack) {
-            val shift = makeButton("SHIFT", 12f, 48)
-            modifierButtons["SHIFT"] = shift
-            shift.setOnClickListener { handleKey("SHIFT") }
-            row.addView(shift, LinearLayout.LayoutParams(0, dp(48), 1.5f).apply {
-                setMargins(dp(1), dp(2), dp(1), dp(2))
-            })
-        }
+        if (centered) addSpacer(row, sideSpacerWeight)
 
         keys.forEach { key ->
             val button = makeButton(
-                if (arabicOn) arabic[key] ?: key else key,
-                19f,
+                if (key == "CAPS") "CAPS" else if (arabicOn) arabic[key] ?: key else key,
+                if (key == "CAPS") 12f else 21f,
                 48
             )
 
+            if (key == "CAPS") {
+                modifierButtons.getOrPut("CAPS") { mutableListOf() }.add(button)
+                button.setOnClickListener {
+                    buzz(it)
+                    capsLock = !capsLock
+                    shiftOn = false
+                    updateKeyboard()
+                }
+                row.addView(button, LinearLayout.LayoutParams(0, vdp(48), 1.2f).apply {
+                    setMargins(dp(1), dp(2), dp(1), dp(2))
+                })
+                return@forEach
+            }
+
             letterButtons[key] = button
-            button.setOnClickListener { handleLetter(key) }
+            if (arabicOn && arabicLetterPopups.containsKey(key)) {
+                // Arabic letters with alternate characters keep their long-press popup.
+                button.setOnClickListener {
+                    buzz(it)
+                    handleLetter(key)
+                }
+                button.setOnLongClickListener { longPressFor(button, key) }
+            } else {
+                // Ordinary letters repeat while the key is held down (slightly longer
+                // initial delay than the arrows, to avoid accidental double letters).
+                attachRepeatAction(button, REPEAT_START_LETTERS_MS) { handleLetter(key) }
+            }
 
             row.addView(
                 button,
-                LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+                LinearLayout.LayoutParams(0, vdp(48), 1f).apply {
                     setMargins(dp(1), dp(2), dp(1), dp(2))
                 }
             )
         }
 
-        if (centered) addSpacer(row, 0.5f)
+        if (centered) addSpacer(row, sideSpacerWeight)
 
-        if (shiftAndBack) {
+        if (backOnly) {
             val back = makeButton("⌫", 19f, 48)
-            back.setOnClickListener { handleKey("BACK") }
-            row.addView(back, LinearLayout.LayoutParams(0, dp(48), 1.5f).apply {
+            back.contentDescription = "Backspace"
+            attachRepeat(back, "BACK")
+            row.addView(back, LinearLayout.LayoutParams(0, vdp(48), 1.5f).apply {
                 setMargins(dp(1), dp(2), dp(1), dp(2))
             })
         }
@@ -175,18 +493,82 @@ class ControlKeyboardService : InputMethodService() {
         root.addView(row)
     }
 
+    private fun addCalculatorLayout(root: LinearLayout) {
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+        }
+        val operations = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+        }
+        listOf(".", "-", "*", "/").forEach { key ->
+            val button = makeButton(key, 20f, 44)
+            button.setOnClickListener { buzz(it); handleKey(key) }
+            operations.addView(button, LinearLayout.LayoutParams(
+                0, vdp(44), 1f
+            ).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) })
+        }
+        operations.addView(Space(this), LinearLayout.LayoutParams(1, vdp(44)))
+        body.addView(operations, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+
+        val grid = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+        }
+        fun addGridRow(keys: List<String>) {
+            val line = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutDirection = View.LAYOUT_DIRECTION_LTR
+            }
+            keys.forEach { key ->
+                val button = makeButton(key, 19f, 44)
+                if (key == "⌫") {
+                    button.contentDescription = "Backspace"
+                    attachRepeat(button, "BACK")
+                } else {
+                    button.setOnClickListener {
+                        buzz(it)
+                        when (key) {
+                            "ABC" -> handleKey("ABC")
+                            "PAGE" -> handleKey("PAGE")
+                            "ENTER" -> handleKey("ENTER")
+                            "!?#" -> showPopup(button, listOf("!", "?", "#", "$", "%", "&"))
+                            else -> handleKey(key)
+                        }
+                    }
+                }
+                line.addView(button, LinearLayout.LayoutParams(
+                    0, vdp(44), 1f
+                ).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) })
+            }
+            grid.addView(line)
+        }
+        addGridRow(listOf("1", "2", "3", "%"))
+        addGridRow(listOf("4", "5", "6", "⌫"))
+        addGridRow(listOf("7", "8", "9", "ENTER"))
+        addGridRow(listOf("ABC", ",", "0", "="))
+        addGridRow(listOf("!?#", "+"))
+        body.addView(grid, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 3f))
+        root.addView(body)
+    }
+
     private fun addNumberRow(root: LinearLayout, keys: List<String>) {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
         }
 
         keys.forEach { key ->
             val button = makeButton(key, 18f, 44)
-            button.setOnClickListener { handleKey(key) }
+            button.setOnClickListener {
+                buzz(it)
+                handleKey(key)
+            }
 
             row.addView(
                 button,
-                LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                LinearLayout.LayoutParams(0, vdp(44), 1f).apply {
                     setMargins(dp(2), dp(2), dp(2), dp(2))
                 }
             )
@@ -195,11 +577,31 @@ class ControlKeyboardService : InputMethodService() {
         root.addView(row)
     }
 
+    private fun rebuildNumberRows() {
+        if (!::numbersPanel.isInitialized) return
+        numbersPanel.removeAllViews()
+
+        // One compact number screen; programming symbols remain in the dedicated </> mode.
+        symbolPage = 0
+        addCalculatorLayout(numbersPanel)
+    }
+
     private fun addSpacer(row: LinearLayout, weight: Float) {
         row.addView(
             Space(this),
             LinearLayout.LayoutParams(0, 1, weight)
         )
+    }
+
+    private fun keyBg(normal: Int, pressed: Int): StateListDrawable {
+        fun shape(color: Int) = GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(6).toFloat()
+        }
+        return StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_pressed), shape(pressed))
+            addState(intArrayOf(), shape(normal))
+        }
     }
 
     private fun makeButton(
@@ -216,50 +618,513 @@ class ControlKeyboardService : InputMethodService() {
             setPadding(dp(2), dp(1), dp(2), dp(1))
             gravity = Gravity.CENTER
             isSingleLine = true
+            ellipsize = TextUtils.TruncateAt.END
             includeFontPadding = false
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.rgb(75, 75, 75))
+            background = keyBg(keyColor, keyPressed)
             layoutParams = LinearLayout.LayoutParams(
-                0, height, 1f
+                0, vdp(height), 1f
             )
         }
     }
 
     private fun updateKeyboard() {
-        modifierButtons.forEach { (key, button) ->
+        modifierButtons.forEach { (key, buttons) ->
             val active = when (key) {
                 "CTRL" -> ctrlOn
-                "SHIFT" -> shiftOn
+                "SHIFT" -> shiftOn || capsLock
                 "ALT" -> altOn
+                "CAPS" -> capsLock
                 else -> false
             }
+            buttons.forEach { button ->
+                button.background =
+                    if (active) keyBg(activeColor, activePressed)
+                    else keyBg(keyColor, keyPressed)
+            }
+        }
 
-            button.setBackgroundColor(
-                if (active) Color.rgb(35, 105, 190)
-                else Color.rgb(75, 75, 75)
+        languageButtons.forEach { it.text = if (arabicOn) "EN" else "عربي" }
+        symbolPageButton?.text = "${symbolPage + 1}/4"
+        allButton?.text = if (forceKeyMode) "ALL*" else "ALL"
+        scheduleSuggestionBarUpdate()
+
+        if (::dailyPanel.isInitialized && ::programmingPanel.isInitialized) {
+            dailyPanel.visibility = if (programmingMode) View.GONE else View.VISIBLE
+            programmingPanel.visibility = if (programmingMode) View.VISIBLE else View.GONE
+        }
+
+        if (::lettersPanel.isInitialized && ::numbersPanel.isInitialized) {
+            lettersPanel.visibility = if (numberPage) View.GONE else View.VISIBLE
+            numbersPanel.visibility = if (numberPage) View.VISIBLE else View.GONE
+        }
+    }
+
+    private fun rebuildLetterRows() {
+        if (!::letterRowsPanel.isInitialized) return
+        letterRowsPanel.removeAllViews()
+        letterButtons.clear()
+
+        // The top SHIFT control stays the active modifier in both layouts.
+        if (arabicOn) {
+            addLetterRow(letterRowsPanel, arabicRow1)
+            addLetterRow(letterRowsPanel, arabicRow2)
+            addLetterRow(letterRowsPanel, arabicRow3, backOnly = true)
+        } else {
+            addLetterRow(
+                letterRowsPanel,
+                listOf("Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P")
+            )
+            addLetterRow(
+                letterRowsPanel,
+                listOf("CAPS", "A", "S", "D", "F", "G", "H", "J", "K", "L")
+            )
+            addLetterRow(
+                letterRowsPanel,
+                listOf("Z", "X", "C", "V", "B", "N", "M"),
+                backOnly = true
+            )
+        }
+    }
+
+    // ---------------------------------------------------------------- field checks
+
+    private fun isTextField(info: EditorInfo?): Boolean =
+        info != null && (info.inputType and InputType.TYPE_MASK_CLASS) == InputType.TYPE_CLASS_TEXT
+
+    private fun variationOf(info: EditorInfo): Int =
+        info.inputType and InputType.TYPE_MASK_VARIATION
+
+    private fun currentPackage(): String =
+        currentInputEditorInfo?.packageName.orEmpty().lowercase()
+
+    private fun isCodeOrBrowserApp(pkg: String): Boolean =
+        pkg in browserPackages ||
+            pkg.startsWith("com.termux") ||
+            pkg in EXCLUDED_PACKAGES ||
+            CODE_KEYWORDS.any { pkg.contains(it) }
+
+    private fun isSensitiveApp(pkg: String): Boolean =
+        SENSITIVE_KEYWORDS.any { pkg.contains(it) }
+
+    // Suggestions and learning: off for passwords, e-mail/URL/address fields,
+    // fields that ask for no learning/suggestions, browsers, terminals, code editors
+    // and password-manager / banking style apps.
+    private fun isPersonalizedInputAllowed(): Boolean {
+        val info = currentInputEditorInfo ?: return false
+        if (!isTextField(info)) return false
+        if (variationOf(info) in PRIVATE_VARIATIONS) return false
+        if ((info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0) return false
+        if ((info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0) return false
+        val pkg = currentPackage()
+        if (isCodeOrBrowserApp(pkg) || isSensitiveApp(pkg)) return false
+        return true
+    }
+
+    // The clipboard chip is allowed everywhere except password fields.
+    private fun isClipboardChipAllowed(): Boolean {
+        val info = currentInputEditorInfo ?: return false
+        if (!isTextField(info)) return false
+        return variationOf(info) !in PASSWORD_VARIATIONS
+    }
+
+    // ---------------------------------------------------------------- clipboard chip
+
+    private fun registerClipboardListener() {
+        if (clipboardListenerRegistered) return
+        try {
+            clipboardManager.addPrimaryClipChangedListener(clipboardListener)
+            clipboardListenerRegistered = true
+        } catch (_: Exception) {
+            clipboardListenerRegistered = false
+        }
+        refreshClipboardPreview()
+    }
+
+    private fun unregisterClipboardListener() {
+        if (!clipboardListenerRegistered) return
+        try {
+            clipboardManager.removePrimaryClipChangedListener(clipboardListener)
+        } catch (_: Exception) {
+        }
+        clipboardListenerRegistered = false
+    }
+
+    private fun isClipFresh(desc: ClipDescription): Boolean {
+        val copiedAt = if (Build.VERSION.SDK_INT >= 26) desc.timestamp else clipChangedAt
+        return copiedAt > 0 && System.currentTimeMillis() - copiedAt <= CLIP_MAX_AGE_MS
+    }
+
+    // Returns the full clipboard text only when it is plain text, recent, not marked
+    // sensitive by the app that copied it, and the current field is not a password field.
+    private fun readClipboardText(): String? {
+        if (!isClipboardChipAllowed()) return null
+        return try {
+            val clip = clipboardManager.primaryClip ?: return null
+            if (clip.itemCount == 0) return null
+            val desc = clip.description
+            if (Build.VERSION.SDK_INT >= 28 &&
+                desc.extras?.getBoolean(EXTRA_IS_SENSITIVE, false) == true
+            ) return null
+            if (!desc.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) &&
+                !desc.hasMimeType(ClipDescription.MIMETYPE_TEXT_HTML)
+            ) return null
+            if (!isClipFresh(desc)) return null
+            val text = clip.getItemAt(0).coerceToText(this)?.toString().orEmpty().trim()
+            if (text.isEmpty() || text.length > CLIP_MAX_CHARS) null else text
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    // Called on keyboard start, on clipboard change and after an insert (not per keystroke).
+    private fun refreshClipboardPreview() {
+        val text = readClipboardText()
+        clipPreview =
+            if (text == null || text.hashCode() == usedClipHash) null
+            else text.take(200).replace(WHITESPACE, " ").trim().take(CLIP_PREVIEW_CHARS)
+        scheduleSuggestionBarUpdate()
+    }
+
+    private fun insertClipboardText() {
+        val ic = currentInputConnection ?: return
+        val text = readClipboardText() ?: return
+        suggestionButtons.firstOrNull()?.let { buzz(it) }
+        if (!keyMode && !text.contains('\n')) {
+            ic.commitText(text, 1)
+        } else {
+            // Multi-line text and web/code editors: use the editor's own paste so
+            // line breaks and indentation are handled by the editor.
+            clipboardAction(ic, android.R.id.paste, KeyEvent.KEYCODE_V)
+        }
+        usedClipHash = text.hashCode()
+        clipPreview = null
+        scheduleSuggestionBarUpdate()
+    }
+
+    // ---------------------------------------------------------------- suggestions
+
+    private fun cancelSuggestionUpdate() {
+        suggestionUpdateRunnable?.let { uiHandler.removeCallbacks(it) }
+        suggestionUpdateRunnable = null
+    }
+
+    private fun scheduleSuggestionBarUpdate() {
+        if (!::suggestionPanel.isInitialized) return
+        suggestionUpdateRunnable?.let { uiHandler.removeCallbacks(it) }
+        val task = Runnable {
+            suggestionUpdateRunnable = null
+            updateSuggestionBar()
+        }
+        suggestionUpdateRunnable = task
+        uiHandler.postDelayed(task, 65)
+    }
+
+    private fun hideSuggestionChoices() {
+        if (!::suggestionPanel.isInitialized) return
+        suggestionButtons.forEach {
+            it.visibility = View.INVISIBLE
+            it.tag = null
+        }
+        suggestionPanel.visibility = View.INVISIBLE
+    }
+
+    private fun splitContext(before: String): Pair<String, String> {
+        val parts = before.split(suggestionTokenSplit)
+        val boundary = before.isEmpty() ||
+            before.last().isWhitespace() ||
+            before.last() in BOUNDARY_CHARS
+        val prefix = if (boundary) "" else parts.lastOrNull().orEmpty()
+        val previous = if (prefix.isBlank()) parts.lastOrNull { it.isNotBlank() }.orEmpty()
+            else parts.getOrNull(parts.lastIndex - 1).orEmpty()
+        return prefix to previous
+    }
+
+    private fun updateSuggestionBar() {
+        if (!::suggestionPanel.isInitialized) return
+
+        val slots = ArrayList<Pair<String, Boolean>>() // text to isClipboard
+        clipPreview?.let { slots.add(it to true) }
+
+        if (isPersonalizedInputAllowed()) {
+            val ic = currentInputConnection
+            if (ic != null) {
+                val before = ic.getTextBeforeCursor(100, 0)?.toString().orEmpty()
+                val (prefix, previous) = splitContext(before)
+                suggestionEngine.suggestions(prefix, previous).forEach {
+                    if (slots.size < 3) slots.add(it to false)
+                }
+            }
+        }
+
+        if (slots.isEmpty()) {
+            hideSuggestionChoices()
+            return
+        }
+
+        suggestionButtons.forEachIndexed { index, button ->
+            val slot = slots.getOrNull(index)
+            if (slot == null) {
+                button.visibility = View.INVISIBLE
+                button.text = ""
+                button.tag = null
+            } else {
+                val isClip = slot.second
+                button.visibility = View.VISIBLE
+                button.text = if (isClip) "📋 ${slot.first}" else slot.first
+                button.tag = if (isClip) CLIP_TAG else null
+                // The preview is not exposed to accessibility services.
+                button.contentDescription = if (isClip) "Insert copied text" else null
+                button.background =
+                    if (isClip) keyBg(activeColor, activePressed)
+                    else keyBg(keyColor, keyPressed)
+            }
+        }
+        suggestionPanel.visibility = View.VISIBLE
+    }
+
+    private fun learningFingerprint(text: String): String =
+        text.trim().split(learningTokenSplit).filter { it.isNotBlank() }.joinToString(" ")
+
+    private fun learnBeforeDelimiter(ic: InputConnection) {
+        if (!isPersonalizedInputAllowed()) return
+        val before = ic.getTextBeforeCursor(120, 0)?.toString().orEmpty()
+        val fingerprint = learningFingerprint(before)
+        if (fingerprint.isBlank() || fingerprint == lastLearnedFingerprint) return
+        suggestionEngine.learnSentenceContext(before)
+        lastLearnedFingerprint = fingerprint
+    }
+
+    private fun applySuggestion(word: String) {
+        if (word.isBlank() || !isPersonalizedInputAllowed()) return
+        val ic = currentInputConnection ?: return
+        val before = ic.getTextBeforeCursor(100, 0)?.toString().orEmpty()
+        val (current, _) = splitContext(before)
+        val boundary = current.isEmpty()
+        val completedContext =
+            if (boundary) before + word
+            else before.dropLast(current.length) + word
+        if (!boundary) ic.deleteSurroundingText(current.length, 0)
+        ic.commitText(if (boundary) "$word " else word, 1)
+        suggestionEngine.learnSentenceContext(completedContext)
+        lastLearnedFingerprint = learningFingerprint(completedContext)
+        buzz(suggestionPanel)
+        scheduleSuggestionBarUpdate()
+    }
+
+    override fun onUpdateSelection(
+        oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int,
+        candidatesStart: Int, candidatesEnd: Int
+    ) {
+        super.onUpdateSelection(
+            oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd
+        )
+        scheduleSuggestionBarUpdate()
+    }
+
+    // ---------------------------------------------------------------- touch helpers
+
+    private fun buzz(v: View) {
+        v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+    }
+
+    // Press once = one action; holding repeats the supplied key action.
+    private fun attachRepeat(button: Button, key: String) {
+        attachRepeatAction(button) { handleKey(key) }
+    }
+
+    private fun attachRepeatAction(
+        button: Button,
+        startDelayMs: Long = REPEAT_START_KEYS_MS,
+        action: () -> Unit
+    ) {
+        // Touch events are consumed below, so this listener only fires for accessibility
+        // services (for example a TalkBack double-tap).
+        button.setOnClickListener { action() }
+        button.setOnTouchListener { v, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    stopRepeat()
+                    v.isPressed = true
+                    buzz(v)
+                    action()
+                    val repeater = object : Runnable {
+                        override fun run() {
+                            if (!v.isPressed) {
+                                if (activeRepeat === this) activeRepeat = null
+                                return
+                            }
+                            action()
+                            uiHandler.postDelayed(this, REPEAT_INTERVAL_MS)
+                        }
+                    }
+                    activeRepeat = repeater
+                    uiHandler.postDelayed(repeater, startDelayMs)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    v.isPressed = false
+                    stopRepeat()
+                }
+            }
+            true
+        }
+    }
+
+    private fun stopRepeat() {
+        activeRepeat?.let { uiHandler.removeCallbacks(it) }
+        activeRepeat = null
+    }
+
+    private fun cancelPendingInputAction() {
+        pendingInputAction?.let { uiHandler.removeCallbacks(it) }
+        pendingInputAction = null
+    }
+
+    private fun scheduleInputAction(action: () -> Unit) {
+        cancelPendingInputAction()
+        val task = Runnable {
+            pendingInputAction = null
+            action()
+            updateKeyboard()
+        }
+        pendingInputAction = task
+        uiHandler.postDelayed(task, 150)
+    }
+
+    private fun toggleProgrammingMode(v: View) {
+        programmingMode = !programmingMode
+        dismissPopup()
+        buzz(v)
+        updateKeyboard()
+    }
+
+    private fun showEmojiPicker(anchor: View) {
+        val emoji = listOf(
+            "😀", "😂", "🥰", "😍", "😘", "😊", "😉", "😭", "😎", "🤔",
+            "👍", "👏", "🙏", "❤️", "🔥", "✨", "🎉", "💯", "🌹", "🤝",
+            "😢", "😡", "🤩", "🙌", "💔", "☀️", "🌙", "⚽", "☕", "🚀"
+        )
+        showPopup(anchor, emoji)
+    }
+
+    private fun toggleForceKeyMode(v: View) {
+        forceKeyMode = !forceKeyMode
+        buzz(v)
+        updateKeyboard()
+    }
+
+    // ---------------------------------------------------------------- popups
+
+    private fun popupItems(key: String): List<String> {
+        return if (arabicOn && !numberPage) {
+            when (key) {
+                "." -> listOf("؟", "!", "،", "؛", ":", "…")
+                "," -> listOf("-", "_", "'", "\"", "(", ")", "/", "@")
+                else -> arabicLetterPopups[key] ?: emptyList()
+            }
+        } else {
+            when (key) {
+                "." -> listOf("?", "!", ":", ";", "…")
+                "," -> listOf("-", "_", "'", "\"", "(", ")", "/", "@")
+                else -> emptyList()
+            }
+        }
+    }
+
+    private fun longPressFor(button: Button, key: String): Boolean {
+        val items = popupItems(key)
+        if (items.isEmpty()) return false
+        buzz(button)
+        showPopup(button, items)
+        return true
+    }
+
+    private fun popupLabel(item: String): String {
+        // Show Arabic diacritics attached to a tatweel so they are visible.
+        return if (item.length == 1 && item[0] in '\u064B'..'\u0652') "\u0640$item" else item
+    }
+
+    private fun showPopup(anchor: View, items: List<String>) {
+        dismissPopup()
+
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(50, 50, 50))
+                cornerRadius = dp(8).toFloat()
+            }
+        }
+
+        items.forEach { item ->
+            val b = Button(this).apply {
+                text = popupLabel(item)
+                textSize = 20f
+                isAllCaps = false
+                minWidth = 0
+                minHeight = 0
+                setPadding(0, 0, 0, 0)
+                includeFontPadding = false
+                setTextColor(Color.WHITE)
+                background = keyBg(keyColor, keyPressed)
+            }
+            b.setOnClickListener {
+                buzz(it)
+                if (item in setOf("؟", "!", "،", "؛", ".", ",", ":", "…")) {
+                    currentInputConnection?.let { ic -> learnBeforeDelimiter(ic) }
+                }
+                currentInputConnection?.commitText(item, 1)
+                shiftOn = false
+                dismissPopup()
+                updateKeyboard()
+            }
+            row.addView(
+                b,
+                LinearLayout.LayoutParams(dp(40), dp(44)).apply {
+                    setMargins(dp(2), dp(2), dp(2), dp(2))
+                }
             )
         }
 
-        letterButtons.forEach { (key, button) ->
-            button.text = if (arabicOn) arabic[key] ?: key else key
+        val scroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            row.layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.MATCH_PARENT
+            )
+            addView(row)
         }
-        languageButton?.text = if (arabicOn) "EN" else "عربي"
+        val desiredWidth = items.size * dp(44) + dp(8)
+        val width = minOf(desiredWidth, resources.displayMetrics.widthPixels - dp(16))
+        val height = dp(44) + dp(4) + dp(8)
 
-        if (::lettersPanel.isInitialized && ::numbersPanel.isInitialized) {
-            lettersPanel.visibility =
-                if (numberPage) View.GONE else View.VISIBLE
+        val pw = PopupWindow(scroll, width, height)
+        pw.isOutsideTouchable = true
+        pw.isFocusable = false
+        pw.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        popup = pw
 
-            numbersPanel.visibility =
-                if (numberPage) View.VISIBLE else View.GONE
+        try {
+            pw.showAsDropDown(anchor, 0, -(anchor.height + height + dp(4)))
+        } catch (e: Exception) {
+            popup = null
         }
     }
+
+    private fun dismissPopup() {
+        popup?.dismiss()
+        popup = null
+    }
+
+    // ---------------------------------------------------------------- input handling
 
     private fun handleLetter(key: String) {
         val ic = currentInputConnection ?: return
 
-        if (ctrlOn) {
-            sendCtrlShortcut(ic, letterKeyCode(key))
-            ctrlOn = false
+        if (ctrlOn || altOn) {
+            val code = letterKeyCode(key)
+            if (ctrlOn) sendCtrlShortcut(ic, code) else sendKey(ic, code)
             updateKeyboard()
             return
         }
@@ -267,7 +1132,8 @@ class ControlKeyboardService : InputMethodService() {
         val value = if (arabicOn) {
             arabic[key] ?: key
         } else {
-            if (shiftOn) key else key.lowercase()
+            val autoCap = !shiftOn && !capsLock && shouldAutoCapitalize(ic)
+            if (shiftOn || capsLock || autoCap) key else key.lowercase()
         }
 
         ic.commitText(value, 1)
@@ -275,8 +1141,32 @@ class ControlKeyboardService : InputMethodService() {
         updateKeyboard()
     }
 
+    // Capitalize at the start of a sentence only: empty field, after a line break,
+    // or after . ! ? followed by a space (so "file.txt" is never changed).
+    private fun shouldAutoCapitalize(ic: InputConnection): Boolean {
+        val info = currentInputEditorInfo ?: return false
+        if (!isTextField(info)) return false
+        if (variationOf(info) in PASSWORD_VARIATIONS) return false
+        if ((info.inputType and InputType.TYPE_TEXT_FLAG_CAP_SENTENCES) == 0) return false
+        if (isCodeOrBrowserApp(currentPackage())) return false
+        val before = ic.getTextBeforeCursor(80, 0)?.toString().orEmpty()
+        if (before.isEmpty()) return true
+        if (before.last() == '\n') return true
+        if (!before.last().isWhitespace()) return false
+        val last = before.trimEnd().lastOrNull() ?: return true
+        return last in SENTENCE_ENDERS
+    }
+
     private fun letterKeyCode(key: String): Int {
         return when (key) {
+            "BRACKET_LEFT" -> KeyEvent.KEYCODE_LEFT_BRACKET
+            "SEMICOLON" -> KeyEvent.KEYCODE_SEMICOLON
+            "APOSTROPHE" -> KeyEvent.KEYCODE_APOSTROPHE
+            "BACKTICK" -> KeyEvent.KEYCODE_GRAVE
+            "COMMA" -> KeyEvent.KEYCODE_COMMA
+            "PERIOD" -> KeyEvent.KEYCODE_PERIOD
+            "SLASH" -> KeyEvent.KEYCODE_SLASH
+            "BRACKET_RIGHT" -> KeyEvent.KEYCODE_RIGHT_BRACKET
             "A" -> KeyEvent.KEYCODE_A
             "B" -> KeyEvent.KEYCODE_B
             "C" -> KeyEvent.KEYCODE_C
@@ -312,18 +1202,40 @@ class ControlKeyboardService : InputMethodService() {
 
         when (key) {
             "CTRL" -> ctrlOn = !ctrlOn
-            "SHIFT" -> shiftOn = !shiftOn
+            "SHIFT" -> {
+                if (capsLock) {
+                    capsLock = false
+                    shiftOn = false
+                } else if (shiftOn) {
+                    capsLock = true
+                    shiftOn = false
+                } else {
+                    shiftOn = true
+                }
+            }
             "ALT" -> altOn = !altOn
+            "CAPS" -> {
+                capsLock = !capsLock
+                shiftOn = false
+            }
 
-            "LANG" -> arabicOn = !arabicOn
+            "LANG" -> {
+                dismissPopup()
+                arabicOn = !arabicOn
+                rebuildLetterRows()
+            }
 
             "123" -> numberPage = true
             "ABC" -> numberPage = false
+            "PAGE" -> {
+                symbolPage = (symbolPage + 1) % 4
+                rebuildNumberRows()
+            }
 
             "HOME" -> sendKey(ic, KeyEvent.KEYCODE_MOVE_HOME)
             "END" -> sendKey(ic, KeyEvent.KEYCODE_MOVE_END)
             "DEL" -> sendKey(ic, KeyEvent.KEYCODE_FORWARD_DEL)
-            "BACK" -> ic.deleteSurroundingText(1, 0)
+            "BACK" -> sendKey(ic, KeyEvent.KEYCODE_DEL)
 
             "←" -> sendKey(ic, KeyEvent.KEYCODE_DPAD_LEFT)
             "→" -> sendKey(ic, KeyEvent.KEYCODE_DPAD_RIGHT)
@@ -332,66 +1244,94 @@ class ControlKeyboardService : InputMethodService() {
 
             "TAB" -> sendKey(ic, KeyEvent.KEYCODE_TAB)
             "ESC" -> sendKey(ic, KeyEvent.KEYCODE_ESCAPE)
-            "ENTER" -> sendKey(ic, KeyEvent.KEYCODE_ENTER)
+            "ENTER" -> {
+                learnBeforeDelimiter(ic)
+                sendEnter(ic)
+            }
 
             "SPACE" -> {
+                learnBeforeDelimiter(ic)
                 ic.commitText(" ", 1)
                 shiftOn = false
             }
 
             "LINE" -> selectCurrentLine(ic)
-            "ALL" -> selectAllWithFallback(ic)
-            "COPY" -> sendCtrlShortcut(ic, KeyEvent.KEYCODE_C)
-            "CUT" -> sendCtrlShortcut(ic, KeyEvent.KEYCODE_X)
-            "PASTE" -> sendCtrlShortcut(ic, KeyEvent.KEYCODE_V)
+            "ALL" -> selectAll(ic)
+            "COPY" -> clipboardAction(ic, android.R.id.copy, KeyEvent.KEYCODE_C)
+            "CUT" -> clipboardAction(ic, android.R.id.cut, KeyEvent.KEYCODE_X)
+            "PASTE" -> clipboardAction(ic, android.R.id.paste, KeyEvent.KEYCODE_V)
+            "REPL" -> replaceAll()
+            "CLR" -> clearAll()
 
-            "," -> ic.commitText(",", 1)
-            "." -> ic.commitText(".", 1)
-            "-" -> ic.commitText("-", 1)
-            "/" -> ic.commitText("/", 1)
-            ":" -> ic.commitText(":", 1)
+            "," -> { learnBeforeDelimiter(ic); ic.commitText(",", 1) }
+            "." -> { learnBeforeDelimiter(ic); ic.commitText(".", 1) }
+            ":" -> { learnBeforeDelimiter(ic); ic.commitText(":", 1) }
+            "?", "!", ";" -> { learnBeforeDelimiter(ic); ic.commitText(key, 1) }
 
             in "0".."9" -> ic.commitText(key, 1)
+
+            // Any other single-character symbol key (-, /, @, #, $, %, &, *, +, =, (, ),
+            // \, _, ", ', [, ], {, }, <, >, |, ~, ^, €, £, ¥, °, …, `, §, ©, ®).
+            else -> if (key.length == 1) ic.commitText(key, 1)
         }
 
         updateKeyboard()
     }
 
-    private fun selectAllWithFallback(ic: InputConnection) {
-        // Try the editor's native Select All action before synthesizing Ctrl+A.
-        val handled = ic.performContextMenuAction(android.R.id.selectAll)
-        if (!handled) {
+    // ---------------------------------------------------------------- select / copy / paste
+
+    private fun selectAll(ic: InputConnection) {
+        if (keyMode) {
+            // Browsers / web editors: send a real Ctrl+A so the page selects everything.
             sendCtrlShortcut(ic, KeyEvent.KEYCODE_A)
+            return
+        }
+        // Normal fields: try the editor's native Select All first.
+        if (ic.performContextMenuAction(android.R.id.selectAll)) {
+            resetModifiers()
         } else {
-            ctrlOn = false
-            updateKeyboard()
+            sendCtrlShortcut(ic, KeyEvent.KEYCODE_A)
         }
     }
 
-    private fun dp(value: Int): Int =
-        (value * resources.displayMetrics.density + 0.5f).toInt()
-
-    private fun sendCtrlShortcut(ic: InputConnection, code: Int) {
-        if (code == 0) return
-        val downTime = SystemClock.uptimeMillis()
-        val flags = KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE
-        fun dispatch(action: Int, keyCode: Int, metaState: Int) {
-            ic.sendKeyEvent(
-                KeyEvent(
-                    downTime, SystemClock.uptimeMillis(), action, keyCode, 0,
-                    metaState, KeyEvent.KEYCODE_UNKNOWN, 0, flags
-                )
-            )
+    private fun clipboardAction(ic: InputConnection, actionId: Int, code: Int) {
+        if (keyMode) {
+            sendCtrlShortcut(ic, code)
+            return
         }
-        val ctrlMeta = KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
-        dispatch(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_CTRL_LEFT, ctrlMeta)
-        dispatch(KeyEvent.ACTION_DOWN, code, ctrlMeta)
-        dispatch(KeyEvent.ACTION_UP, code, ctrlMeta)
-        dispatch(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_CTRL_LEFT, 0)
-        ctrlOn = false
+        if (ic.performContextMenuAction(actionId)) {
+            resetModifiers()
+        } else {
+            sendCtrlShortcut(ic, code)
+        }
+    }
+
+    // Select everything, then paste the clipboard over it (replace a whole file in one tap).
+    private fun replaceAll() {
+        val ic = currentInputConnection ?: return
+        selectAll(ic)
+        scheduleInputAction {
+            clipboardAction(ic, android.R.id.paste, KeyEvent.KEYCODE_V)
+        }
+    }
+
+    // Select everything, then delete it.
+    private fun clearAll() {
+        val ic = currentInputConnection ?: return
+        selectAll(ic)
+        scheduleInputAction {
+            sendRaw(ic, KeyEvent.KEYCODE_DEL, 0)
+        }
     }
 
     private fun selectCurrentLine(ic: InputConnection) {
+        if (keyMode) {
+            // Web editors only expose the current line to us, so use Home + Shift+End.
+            sendRaw(ic, KeyEvent.KEYCODE_MOVE_HOME, 0)
+            sendRaw(ic, KeyEvent.KEYCODE_MOVE_END, shiftMeta)
+            return
+        }
+
         val extracted = ic.getExtractedText(
             ExtractedTextRequest(), 0
         ) ?: return
@@ -413,29 +1353,91 @@ class ControlKeyboardService : InputMethodService() {
         )
     }
 
-    private fun sendKey(ic: InputConnection, code: Int) {
-        if (code == 0) return
+    // ---------------------------------------------------------------- key events
 
-        var meta = 0
-        if (shiftOn) meta = meta or KeyEvent.META_SHIFT_ON
-        if (ctrlOn) meta = meta or KeyEvent.META_CTRL_ON
-        if (altOn) meta = meta or KeyEvent.META_ALT_ON
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density + 0.5f).toInt()
 
-        val downTime = SystemClock.uptimeMillis()
+    // Height in dp scaled for landscape / short screens (fonts are never scaled).
+    private fun vdp(value: Int): Int =
+        maxOf(1, (value * vScale * resources.displayMetrics.density + 0.5f).toInt())
 
-        val flags = KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE
-        ic.sendKeyEvent(
-            KeyEvent(downTime, downTime, KeyEvent.ACTION_DOWN, code, 0, meta,
-                KeyEvent.KEYCODE_UNKNOWN, 0, flags)
-        )
-        val upTime = SystemClock.uptimeMillis()
-        ic.sendKeyEvent(
-            KeyEvent(downTime, upTime, KeyEvent.ACTION_UP, code, 0, meta,
-                KeyEvent.KEYCODE_UNKNOWN, 0, flags)
-        )
-
+    private fun resetModifiers() {
         shiftOn = false
         ctrlOn = false
         altOn = false
+    }
+
+    private fun deviceId(): Int =
+        if (keyMode) KeyCharacterMap.VIRTUAL_KEYBOARD else 0
+
+    private fun keyEvent(
+        downTime: Long,
+        action: Int,
+        code: Int,
+        meta: Int
+    ): KeyEvent {
+        return KeyEvent(
+            downTime, SystemClock.uptimeMillis(), action, code, 0,
+            meta, deviceId(), 0, keyFlags
+        )
+    }
+
+    private fun sendRaw(ic: InputConnection, code: Int, meta: Int) {
+        if (code == 0) return
+        val downTime = SystemClock.uptimeMillis()
+        ic.sendKeyEvent(keyEvent(downTime, KeyEvent.ACTION_DOWN, code, meta))
+        ic.sendKeyEvent(keyEvent(downTime, KeyEvent.ACTION_UP, code, meta))
+    }
+
+    private fun currentMeta(): Int {
+        var meta = 0
+        if (shiftOn) meta = meta or shiftMeta
+        if (ctrlOn) meta = meta or ctrlMeta
+        if (altOn) meta = meta or altMeta
+        return meta
+    }
+
+    private fun sendKey(ic: InputConnection, code: Int) {
+        if (code == 0) return
+        sendRaw(ic, code, currentMeta())
+        resetModifiers()
+    }
+
+    private fun sendCtrlShortcut(ic: InputConnection, code: Int) {
+        if (code == 0) return
+
+        var meta = ctrlMeta
+        if (shiftOn) meta = meta or shiftMeta
+        if (altOn) meta = meta or altMeta
+
+        if (keyMode) {
+            // Behave like a real keyboard: Ctrl down, key down/up, Ctrl up.
+            val t = SystemClock.uptimeMillis()
+            ic.sendKeyEvent(keyEvent(t, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_CTRL_LEFT, ctrlMeta))
+            sendRaw(ic, code, meta)
+            ic.sendKeyEvent(keyEvent(t, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_CTRL_LEFT, 0))
+        } else {
+            sendRaw(ic, code, meta)
+        }
+
+        resetModifiers()
+    }
+
+    // ENTER runs the field's action (search / send / go) when it has one.
+    private fun sendEnter(ic: InputConnection) {
+        val options = currentInputEditorInfo?.imeOptions ?: 0
+        val action = options and EditorInfo.IME_MASK_ACTION
+        val noEnterAction = (options and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
+
+        val hasAction = action != EditorInfo.IME_ACTION_NONE &&
+            action != EditorInfo.IME_ACTION_UNSPECIFIED
+
+        if (!noEnterAction && hasAction) {
+            ic.performEditorAction(action)
+            resetModifiers()
+        } else {
+            sendKey(ic, KeyEvent.KEYCODE_ENTER)
+        }
     }
 }

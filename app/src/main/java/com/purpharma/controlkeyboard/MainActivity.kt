@@ -1,19 +1,32 @@
 package com.purpharma.controlkeyboard
 
 import android.app.Activity
+import android.app.AlertDialog
+import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.WindowInsets
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 
 class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var enableButton: Button
     private lateinit var defaultButton: Button
+    private lateinit var clearLearnedButton: Button
+    private lateinit var privacyButton: Button
+
+    // Public address of the privacy policy page. While this is empty the button shows the
+    // same policy as text inside the app. Put the published page address here (for example
+    // a GitHub Pages link) before the Google Play release.
+    private val privacyPolicyUrl = ""
 
     private fun imeComponent() = ComponentName(this, ControlKeyboardService::class.java)
 
@@ -60,18 +73,68 @@ class MainActivity : Activity() {
                 imm.showInputMethodPicker()
             }
         }
+        clearLearnedButton = Button(this).apply {
+            text = "مسح الكلمات المتعلمة"
+            setOnClickListener {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("مسح الكلمات المتعلمة")
+                    .setMessage("سيتم حذف الكلمات والسياقات التي تعلمتها لوحة المفاتيح من هذا الجهاز. لن تتأثر الكلمات الأساسية أو إعدادات الكيبورد.")
+                    .setNegativeButton("إلغاء", null)
+                    .setPositiveButton("مسح") { _, _ ->
+                        // Same engine instance the keyboard uses, so the keyboard
+                        // forgets the words immediately too.
+                        OfflineSuggestionEngine.get(this@MainActivity).clearLearned()
+                        status.text = "تم مسح الكلمات المتعلمة من هذا الجهاز."
+                    }
+                    .show()
+            }
+        }
+        privacyButton = Button(this).apply {
+            text = "سياسة الخصوصية"
+            setOnClickListener { showPrivacyPolicy() }
+        }
 
         root.addView(title)
         root.addView(status)
         root.addView(enableButton)
         root.addView(defaultButton)
-        setContentView(root)
+        root.addView(clearLearnedButton)
+        root.addView(privacyButton)
+
+        val scroll = ScrollView(this).apply { addView(root) }
+
+        // Android 15+ draws apps edge to edge: keep the content clear of the system bars.
+        if (Build.VERSION.SDK_INT >= 35) {
+            scroll.setOnApplyWindowInsetsListener { v, insets ->
+                val bars = insets.getInsets(WindowInsets.Type.systemBars())
+                v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+                insets
+            }
+        }
+
+        setContentView(scroll)
         refreshSetup()
     }
 
     override fun onResume() {
         super.onResume()
         if (::status.isInitialized) refreshSetup()
+    }
+
+    private fun showPrivacyPolicy() {
+        if (privacyPolicyUrl.isNotBlank()) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(privacyPolicyUrl)))
+                return
+            } catch (_: ActivityNotFoundException) {
+                // No browser available: fall back to the in-app text below.
+            }
+        }
+        AlertDialog.Builder(this)
+            .setTitle("سياسة الخصوصية")
+            .setMessage(PRIVACY_SUMMARY)
+            .setPositiveButton("حسنًا", null)
+            .show()
     }
 
     private fun refreshSetup() {
@@ -86,5 +149,21 @@ class MainActivity : Activity() {
 
         enableButton.isEnabled = !enabled
         defaultButton.isEnabled = enabled && !selected
+    }
+
+    private companion object {
+        const val PRIVACY_SUMMARY =
+            "لا يجمع Control Keyboard أي بيانات، ولا يرسل ما تكتبه إلى أي جهة، " +
+            "ولا يطلب أي صلاحيات، ولا حتى الإنترنت.\n\n" +
+            "تُحفظ الكلمات المتعلَّمة (حروف فقط) وأزواج الكلمات على جهازك فقط، بحد أقصى، " +
+            "ولا تدخل في النسخ الاحتياطي، ويمكنك مسحها من هذه الشاشة.\n\n" +
+            "لا يتعلم التطبيق ولا يقترح في حقول كلمات المرور والبريد الإلكتروني والروابط والعناوين، " +
+            "ولا في الحقول التي تطلب عدم التعلم الشخصي، ولا في المتصفحات ومحاكيات الطرفية " +
+            "ومحررات الأكواد وتطبيقات كلمات المرور والبنوك.\n\n" +
+            "تُقرأ الحافظة فقط أثناء ظهور لوحة المفاتيح، لعرض معاينة قصيرة للنص المنسوخ " +
+            "خلال آخر 5 دقائق. لا تُخزَّن ولا تُرسَل ولا تدخل في التعلم، " +
+            "ويُتجاهل المحتوى الذي يعلّمه التطبيق المصدر على أنه حساس. " +
+            "لا يُدرَج النص إلا عندما تضغط عليه.\n\n" +
+            "لا توجد إعلانات ولا أدوات تحليل."
     }
 }
