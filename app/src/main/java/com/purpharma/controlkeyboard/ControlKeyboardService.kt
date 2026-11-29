@@ -263,11 +263,11 @@ class ControlKeyboardService : InputMethodService() {
             visibility = View.GONE
         }
 
-        // Daily toolbar: language, emoji glyphs rendered by the device, and programming switch.
-        addControlRow(dailyPanel, listOf("LANG", "SHIFT", "😊", "</>"))
+        // Shared toolbar stays in the same position in daily and programming modes.
+        addControlRow(root, listOf("LANG", "SHIFT", "😊", "</>"))
 
-        // Existing control actions are grouped in a separate programming-only panel.
-        addControlRow(programmingPanel, listOf("DAILY", "ESC", "SHIFT", "ALT", "CTRL"))
+        // Programming tools remain independent; the shared toolbar handles mode/language.
+        addControlRow(programmingPanel, listOf("ESC", "ALT", "CTRL"))
         addControlRow(programmingPanel, listOf("HOME", "END", "DEL", "TAB"))
         addArrowLanguageRow(programmingPanel)
         addControlRow(programmingPanel, listOf("LINE", "ALL", "COPY", "CUT", "PASTE", "REPL", "CLR"))
@@ -387,14 +387,6 @@ class ControlKeyboardService : InputMethodService() {
             layoutDirection = View.LAYOUT_DIRECTION_LTR
         }
 
-        val lang = makeButton("عربي", 12f, 90)
-        languageButton = lang
-        languageButtons.add(lang)
-        lang.setOnClickListener { buzz(it); handleKey("LANG") }
-        row.addView(lang, LinearLayout.LayoutParams(0, vdp(96), 1f).apply {
-            setMargins(dp(2), dp(2), dp(2), dp(2))
-        })
-
         val cluster = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -425,7 +417,7 @@ class ControlKeyboardService : InputMethodService() {
         clusterRow(null, "↑", null)
         clusterRow("←", "TAB", "→")
         clusterRow(null, "↓", null)
-        row.addView(cluster, LinearLayout.LayoutParams(0, vdp(96), 3f))
+        row.addView(cluster, LinearLayout.LayoutParams(0, vdp(96), 1f))
         root.addView(row)
     }
 
@@ -501,6 +493,64 @@ class ControlKeyboardService : InputMethodService() {
         root.addView(row)
     }
 
+    private fun addCalculatorLayout(root: LinearLayout) {
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+        }
+        val operations = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+        }
+        listOf("+", "-", "*", "/").forEach { key ->
+            val button = makeButton(key, 20f, 44)
+            button.setOnClickListener { buzz(it); handleKey(key) }
+            operations.addView(button, LinearLayout.LayoutParams(
+                0, vdp(44), 1f
+            ).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) })
+        }
+        body.addView(operations, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+
+        val grid = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+        }
+        fun addGridRow(keys: List<String>) {
+            val line = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutDirection = View.LAYOUT_DIRECTION_LTR
+            }
+            keys.forEach { key ->
+                val button = makeButton(key, 19f, 44)
+                if (key == "⌫") {
+                    button.contentDescription = "Backspace"
+                    attachRepeat(button, "BACK")
+                } else {
+                    button.setOnClickListener {
+                        buzz(it)
+                        when (key) {
+                            "ABC" -> handleKey("ABC")
+                            "PAGE" -> handleKey("PAGE")
+                            "ENTER" -> handleKey("ENTER")
+                            else -> handleKey(key)
+                        }
+                    }
+                }
+                line.addView(button, LinearLayout.LayoutParams(
+                    0, vdp(44), 1f
+                ).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) })
+            }
+            grid.addView(line)
+        }
+        addGridRow(listOf("1", "2", "3", "%"))
+        addGridRow(listOf("4", "5", "6", "⌫"))
+        addGridRow(listOf("7", "8", "9", "ENTER"))
+        addGridRow(listOf("ABC", ",", "0", "="))
+        addGridRow(listOf("PAGE", "!?#", ".", ""))
+        body.addView(grid, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 3f))
+        root.addView(body)
+    }
+
     private fun addNumberRow(root: LinearLayout, keys: List<String>) {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -541,10 +591,13 @@ class ControlKeyboardService : InputMethodService() {
             listOf(":", ";", "\\", "[", "]", "{", "}", "<", ">", "£"),
             listOf("|", "~", "^", "¥", "°", "…", "\u0060", "§", "©", "®")
         )
-        val keys = pages[symbolPage.coerceIn(0, pages.lastIndex)]
-        val rowSize = if (symbolPage == 0) 7 else 5
-        keys.chunked(rowSize).forEach { addNumberRow(numbersPanel, it) }
-        addControlRow(numbersPanel, listOf("ABC", "PAGE", ",", ".", "ENTER"))
+        if (symbolPage == 0) {
+            addCalculatorLayout(numbersPanel)
+        } else {
+            val keys = pages[symbolPage.coerceIn(0, pages.lastIndex)]
+            keys.chunked(5).forEach { addNumberRow(numbersPanel, it) }
+            addControlRow(numbersPanel, listOf("ABC", "PAGE", ",", ".", "ENTER"))
+        }
     }
 
     private fun addSpacer(row: LinearLayout, weight: Float) {
