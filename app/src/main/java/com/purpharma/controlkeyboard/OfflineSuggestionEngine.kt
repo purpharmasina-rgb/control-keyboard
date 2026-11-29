@@ -117,6 +117,7 @@ class OfflineSuggestionEngine(private val context: Context) {
         return out
     }
 
+    @Synchronized
     private fun loadLearned() {
         for ((key, value) in prefs.all) {
             if (value !is Int) continue
@@ -141,10 +142,13 @@ class OfflineSuggestionEngine(private val context: Context) {
             }
         }
         learned.keys.forEach { learnedNorm[it] = normalize(it) }
+        // Enforce the storage limits for data written by older app versions too.
+        pruneIfNeeded()
     }
 
     // ---------------------------------------------------------------- suggestions
 
+    @Synchronized
     fun suggestions(prefix: String, previousWord: String, limit: Int = 3): List<String> {
         if (!ready) return emptyList()
         val ctx = contextScores(normalize(previousWord))
@@ -233,6 +237,7 @@ class OfflineSuggestionEngine(private val context: Context) {
 
     // ---------------------------------------------------------------- learning
 
+    @Synchronized
     fun learnSentenceContext(textBeforeCursor: String) {
         if (!ready) return
         val tokens = textBeforeCursor.trim().split(WORD_SPLIT).filter { it.isNotBlank() }
@@ -263,6 +268,7 @@ class OfflineSuggestionEngine(private val context: Context) {
     }
 
     /** Deletes only locally learned words and pairs; the built-in vocabulary stays. */
+    @Synchronized
     fun clearLearned() {
         learned.clear()
         learnedNorm.clear()
@@ -272,6 +278,7 @@ class OfflineSuggestionEngine(private val context: Context) {
     }
 
     // Keeps storage bounded: drops one-off entries first, then rarely used ones.
+    @Synchronized
     private fun pruneIfNeeded() {
         if (learned.size <= MAX_WORDS && bigramTotal <= MAX_PAIRS) return
         val editor = prefs.edit()
