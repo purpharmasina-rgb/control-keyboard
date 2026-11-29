@@ -651,16 +651,11 @@ class ControlKeyboardService : InputMethodService() {
         return true
     }
 
-    // Clipboard previews are disabled in private fields and sensitive apps.
-    // The Android sensitive-clip marker is checked separately before reading text.
+    // The clipboard chip is allowed everywhere except password fields.
     private fun isClipboardChipAllowed(): Boolean {
         val info = currentInputEditorInfo ?: return false
         if (!isTextField(info)) return false
-        if (variationOf(info) in PRIVATE_VARIATIONS) return false
-        val pkg = currentPackage()
-        if (isCodeOrBrowserApp(pkg) || isSensitiveApp(pkg)) return false
-        if ((info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0) return false
-        return true
+        return variationOf(info) !in PASSWORD_VARIATIONS
     }
 
     // ---------------------------------------------------------------- clipboard chip
@@ -834,13 +829,7 @@ class ControlKeyboardService : InputMethodService() {
         if (word.isBlank() || !isPersonalizedInputAllowed()) return
         val ic = currentInputConnection ?: return
         val before = ic.getTextBeforeCursor(100, 0)?.toString().orEmpty()
-        val (current, previous) = splitContext(before)
-        // A visible button may outlive a clear operation by one UI frame.
-        // Revalidate against the engine's current in-memory state before insertion.
-        if (word !in suggestionEngine.suggestions(current, previous)) {
-            scheduleSuggestionBarUpdate()
-            return
-        }
+        val (current, _) = splitContext(before)
         val boundary = current.isEmpty()
         val completedContext =
             if (boundary) before + word
@@ -1009,3 +998,351 @@ class ControlKeyboardService : InputMethodService() {
                 LinearLayout.LayoutParams(dp(40), dp(44)).apply {
                     setMargins(dp(2), dp(2), dp(2), dp(2))
                 }
+            )
+        }
+
+        val width = items.size * dp(44) + dp(8)
+        val height = dp(44) + dp(4) + dp(8)
+
+        val pw = PopupWindow(row, width, height)
+        pw.isOutsideTouchable = true
+        pw.isFocusable = false
+        pw.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        popup = pw
+
+        try {
+            pw.showAsDropDown(anchor, 0, -(anchor.height + height + dp(4)))
+        } catch (e: Exception) {
+            popup = null
+        }
+    }
+
+    private fun dismissPopup() {
+        popup?.dismiss()
+        popup = null
+    }
+
+    // ---------------------------------------------------------------- input handling
+
+    private fun handleLetter(key: String) {
+        val ic = currentInputConnection ?: return
+
+        if (ctrlOn || altOn) {
+            val code = letterKeyCode(key)
+            if (ctrlOn) sendCtrlShortcut(ic, code) else sendKey(ic, code)
+            updateKeyboard()
+            return
+        }
+
+        val value = if (arabicOn) {
+            arabic[key] ?: key
+        } else {
+            val autoCap = !shiftOn && !capsLock && shouldAutoCapitalize(ic)
+            if (shiftOn || capsLock || autoCap) key else key.lowercase()
+        }
+
+        ic.commitText(value, 1)
+        shiftOn = false
+        updateKeyboard()
+    }
+
+    // Capitalize at the start of a sentence only: empty field, after a line break,
+    // or after . ! ? followed by a space (so "file.txt" is never changed).
+    private fun shouldAutoCapitalize(ic: InputConnection): Boolean {
+        val info = currentInputEditorInfo ?: return false
+        if (!isTextField(info)) return false
+        if (variationOf(info) in PASSWORD_VARIATIONS) return false
+        if ((info.inputType and InputType.TYPE_TEXT_FLAG_CAP_SENTENCES) == 0) return false
+        if (isCodeOrBrowserApp(currentPackage())) return false
+        val before = ic.getTextBeforeCursor(80, 0)?.toString().orEmpty()
+        if (before.isEmpty()) return true
+        if (before.last() == '\n') return true
+        if (!before.last().isWhitespace()) return false
+        val last = before.trimEnd().lastOrNull() ?: return true
+        return last in SENTENCE_ENDERS
+    }
+
+    private fun letterKeyCode(key: String): Int {
+        return when (key) {
+            "BRACKET_LEFT" -> KeyEvent.KEYCODE_LEFT_BRACKET
+            "SEMICOLON" -> KeyEvent.KEYCODE_SEMICOLON
+            "APOSTROPHE" -> KeyEvent.KEYCODE_APOSTROPHE
+            "BACKTICK" -> KeyEvent.KEYCODE_GRAVE
+            "COMMA" -> KeyEvent.KEYCODE_COMMA
+            "PERIOD" -> KeyEvent.KEYCODE_PERIOD
+            "SLASH" -> KeyEvent.KEYCODE_SLASH
+            "BRACKET_RIGHT" -> KeyEvent.KEYCODE_RIGHT_BRACKET
+            "A" -> KeyEvent.KEYCODE_A
+            "B" -> KeyEvent.KEYCODE_B
+            "C" -> KeyEvent.KEYCODE_C
+            "D" -> KeyEvent.KEYCODE_D
+            "E" -> KeyEvent.KEYCODE_E
+            "F" -> KeyEvent.KEYCODE_F
+            "G" -> KeyEvent.KEYCODE_G
+            "H" -> KeyEvent.KEYCODE_H
+            "I" -> KeyEvent.KEYCODE_I
+            "J" -> KeyEvent.KEYCODE_J
+            "K" -> KeyEvent.KEYCODE_K
+            "L" -> KeyEvent.KEYCODE_L
+            "M" -> KeyEvent.KEYCODE_M
+            "N" -> KeyEvent.KEYCODE_N
+            "O" -> KeyEvent.KEYCODE_O
+            "P" -> KeyEvent.KEYCODE_P
+            "Q" -> KeyEvent.KEYCODE_Q
+            "R" -> KeyEvent.KEYCODE_R
+            "S" -> KeyEvent.KEYCODE_S
+            "T" -> KeyEvent.KEYCODE_T
+            "U" -> KeyEvent.KEYCODE_U
+            "V" -> KeyEvent.KEYCODE_V
+            "W" -> KeyEvent.KEYCODE_W
+            "X" -> KeyEvent.KEYCODE_X
+            "Y" -> KeyEvent.KEYCODE_Y
+            "Z" -> KeyEvent.KEYCODE_Z
+            else -> 0
+        }
+    }
+
+    private fun handleKey(key: String) {
+        val ic = currentInputConnection ?: return
+
+        when (key) {
+            "CTRL" -> ctrlOn = !ctrlOn
+            "SHIFT" -> {
+                if (capsLock) {
+                    capsLock = false
+                    shiftOn = false
+                } else if (shiftOn) {
+                    capsLock = true
+                    shiftOn = false
+                } else {
+                    shiftOn = true
+                }
+            }
+            "ALT" -> altOn = !altOn
+            "CAPS" -> {
+                capsLock = !capsLock
+                shiftOn = false
+            }
+
+            "LANG" -> {
+                dismissPopup()
+                arabicOn = !arabicOn
+                rebuildLetterRows()
+            }
+
+            "123" -> numberPage = true
+            "ABC" -> numberPage = false
+            "PAGE" -> {
+                symbolPage = (symbolPage + 1) % 4
+                rebuildNumberRows()
+            }
+
+            "HOME" -> sendKey(ic, KeyEvent.KEYCODE_MOVE_HOME)
+            "END" -> sendKey(ic, KeyEvent.KEYCODE_MOVE_END)
+            "DEL" -> sendKey(ic, KeyEvent.KEYCODE_FORWARD_DEL)
+            "BACK" -> sendKey(ic, KeyEvent.KEYCODE_DEL)
+
+            "←" -> sendKey(ic, KeyEvent.KEYCODE_DPAD_LEFT)
+            "→" -> sendKey(ic, KeyEvent.KEYCODE_DPAD_RIGHT)
+            "↑" -> sendKey(ic, KeyEvent.KEYCODE_DPAD_UP)
+            "↓" -> sendKey(ic, KeyEvent.KEYCODE_DPAD_DOWN)
+
+            "TAB" -> sendKey(ic, KeyEvent.KEYCODE_TAB)
+            "ESC" -> sendKey(ic, KeyEvent.KEYCODE_ESCAPE)
+            "ENTER" -> {
+                learnBeforeDelimiter(ic)
+                sendEnter(ic)
+            }
+
+            "SPACE" -> {
+                learnBeforeDelimiter(ic)
+                ic.commitText(" ", 1)
+                shiftOn = false
+            }
+
+            "LINE" -> selectCurrentLine(ic)
+            "ALL" -> selectAll(ic)
+            "COPY" -> clipboardAction(ic, android.R.id.copy, KeyEvent.KEYCODE_C)
+            "CUT" -> clipboardAction(ic, android.R.id.cut, KeyEvent.KEYCODE_X)
+            "PASTE" -> clipboardAction(ic, android.R.id.paste, KeyEvent.KEYCODE_V)
+            "REPL" -> replaceAll()
+            "CLR" -> clearAll()
+
+            "," -> { learnBeforeDelimiter(ic); ic.commitText(",", 1) }
+            "." -> { learnBeforeDelimiter(ic); ic.commitText(".", 1) }
+            ":" -> { learnBeforeDelimiter(ic); ic.commitText(":", 1) }
+            "?", "!", ";" -> { learnBeforeDelimiter(ic); ic.commitText(key, 1) }
+
+            in "0".."9" -> ic.commitText(key, 1)
+
+            // Any other single-character symbol key (-, /, @, #, $, %, &, *, +, =, (, ),
+            // \, _, ", ', [, ], {, }, <, >, |, ~, ^, €, £, ¥, °, …, `, §, ©, ®).
+            else -> if (key.length == 1) ic.commitText(key, 1)
+        }
+
+        updateKeyboard()
+    }
+
+    // ---------------------------------------------------------------- select / copy / paste
+
+    private fun selectAll(ic: InputConnection) {
+        if (keyMode) {
+            // Browsers / web editors: send a real Ctrl+A so the page selects everything.
+            sendCtrlShortcut(ic, KeyEvent.KEYCODE_A)
+            return
+        }
+        // Normal fields: try the editor's native Select All first.
+        if (ic.performContextMenuAction(android.R.id.selectAll)) {
+            resetModifiers()
+        } else {
+            sendCtrlShortcut(ic, KeyEvent.KEYCODE_A)
+        }
+    }
+
+    private fun clipboardAction(ic: InputConnection, actionId: Int, code: Int) {
+        if (keyMode) {
+            sendCtrlShortcut(ic, code)
+            return
+        }
+        if (ic.performContextMenuAction(actionId)) {
+            resetModifiers()
+        } else {
+            sendCtrlShortcut(ic, code)
+        }
+    }
+
+    // Select everything, then paste the clipboard over it (replace a whole file in one tap).
+    private fun replaceAll() {
+        val ic = currentInputConnection ?: return
+        selectAll(ic)
+        scheduleInputAction {
+            clipboardAction(ic, android.R.id.paste, KeyEvent.KEYCODE_V)
+        }
+    }
+
+    // Select everything, then delete it.
+    private fun clearAll() {
+        val ic = currentInputConnection ?: return
+        selectAll(ic)
+        scheduleInputAction {
+            sendRaw(ic, KeyEvent.KEYCODE_DEL, 0)
+        }
+    }
+
+    private fun selectCurrentLine(ic: InputConnection) {
+        if (keyMode) {
+            // Web editors only expose the current line to us, so use Home + Shift+End.
+            sendRaw(ic, KeyEvent.KEYCODE_MOVE_HOME, 0)
+            sendRaw(ic, KeyEvent.KEYCODE_MOVE_END, shiftMeta)
+            return
+        }
+
+        val extracted = ic.getExtractedText(
+            ExtractedTextRequest(), 0
+        ) ?: return
+
+        val text = extracted.text?.toString() ?: return
+        val cursor = extracted.selectionEnd.coerceIn(0, text.length)
+
+        val previous = text.lastIndexOf(
+            '\n', (cursor - 1).coerceAtLeast(0)
+        )
+        val next = text.indexOf('\n', cursor)
+
+        val start = if (previous < 0) 0 else previous + 1
+        val end = if (next < 0) text.length else next
+
+        ic.setSelection(
+            extracted.startOffset + start,
+            extracted.startOffset + end
+        )
+    }
+
+    // ---------------------------------------------------------------- key events
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density + 0.5f).toInt()
+
+    // Height in dp scaled for landscape / short screens (fonts are never scaled).
+    private fun vdp(value: Int): Int =
+        maxOf(1, (value * vScale * resources.displayMetrics.density + 0.5f).toInt())
+
+    private fun resetModifiers() {
+        shiftOn = false
+        ctrlOn = false
+        altOn = false
+    }
+
+    private fun deviceId(): Int =
+        if (keyMode) KeyCharacterMap.VIRTUAL_KEYBOARD else 0
+
+    private fun keyEvent(
+        downTime: Long,
+        action: Int,
+        code: Int,
+        meta: Int
+    ): KeyEvent {
+        return KeyEvent(
+            downTime, SystemClock.uptimeMillis(), action, code, 0,
+            meta, deviceId(), 0, keyFlags
+        )
+    }
+
+    private fun sendRaw(ic: InputConnection, code: Int, meta: Int) {
+        if (code == 0) return
+        val downTime = SystemClock.uptimeMillis()
+        ic.sendKeyEvent(keyEvent(downTime, KeyEvent.ACTION_DOWN, code, meta))
+        ic.sendKeyEvent(keyEvent(downTime, KeyEvent.ACTION_UP, code, meta))
+    }
+
+    private fun currentMeta(): Int {
+        var meta = 0
+        if (shiftOn) meta = meta or shiftMeta
+        if (ctrlOn) meta = meta or ctrlMeta
+        if (altOn) meta = meta or altMeta
+        return meta
+    }
+
+    private fun sendKey(ic: InputConnection, code: Int) {
+        if (code == 0) return
+        sendRaw(ic, code, currentMeta())
+        resetModifiers()
+    }
+
+    private fun sendCtrlShortcut(ic: InputConnection, code: Int) {
+        if (code == 0) return
+
+        var meta = ctrlMeta
+        if (shiftOn) meta = meta or shiftMeta
+        if (altOn) meta = meta or altMeta
+
+        if (keyMode) {
+            // Behave like a real keyboard: Ctrl down, key down/up, Ctrl up.
+            val t = SystemClock.uptimeMillis()
+            ic.sendKeyEvent(keyEvent(t, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_CTRL_LEFT, ctrlMeta))
+            sendRaw(ic, code, meta)
+            ic.sendKeyEvent(keyEvent(t, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_CTRL_LEFT, 0))
+        } else {
+            sendRaw(ic, code, meta)
+        }
+
+        resetModifiers()
+    }
+
+    // ENTER runs the field's action (search / send / go) when it has one.
+    private fun sendEnter(ic: InputConnection) {
+        val options = currentInputEditorInfo?.imeOptions ?: 0
+        val action = options and EditorInfo.IME_MASK_ACTION
+        val noEnterAction = (options and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
+
+        val hasAction = action != EditorInfo.IME_ACTION_NONE &&
+            action != EditorInfo.IME_ACTION_UNSPECIFIED
+
+        if (!noEnterAction && hasAction) {
+            ic.performEditorAction(action)
+            resetModifiers()
+        } else {
+            sendKey(ic, KeyEvent.KEYCODE_ENTER)
+        }
+    }
+}
