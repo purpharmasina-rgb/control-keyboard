@@ -1050,10 +1050,11 @@ class ControlKeyboardService : InputMethodService() {
 
         val scroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
-            addView(row, HorizontalScrollView.LayoutParams(
+            row.layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.MATCH_PARENT
-            ))
+            )
+            addView(row)
         }
         val desiredWidth = items.size * dp(44) + dp(8)
         val width = minOf(desiredWidth, resources.displayMetrics.widthPixels - dp(16))
