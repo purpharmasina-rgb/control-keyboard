@@ -439,7 +439,7 @@ class ControlKeyboardService : InputMethodService() {
         keys.forEach { key ->
             val button = makeButton(
                 if (key == "CAPS") "CAPS" else if (arabicOn) arabic[key] ?: key else key,
-                if (key == "CAPS") 12f else 19f,
+                if (key == "CAPS") 12f else 21f,
                 48
             )
 
@@ -502,7 +502,7 @@ class ControlKeyboardService : InputMethodService() {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_LTR
         }
-        listOf("+", "-", "*", "/").forEach { key ->
+        listOf(".", "-", "*", "/").forEach { key ->
             val button = makeButton(key, 20f, 44)
             button.setOnClickListener { buzz(it); handleKey(key) }
             operations.addView(button, LinearLayout.LayoutParams(
@@ -548,7 +548,7 @@ class ControlKeyboardService : InputMethodService() {
         addGridRow(listOf("4", "5", "6", "⌫"))
         addGridRow(listOf("7", "8", "9", "ENTER"))
         addGridRow(listOf("ABC", ",", "0", "="))
-        addGridRow(listOf("PAGE", "!?#", "."))
+        addGridRow(listOf("!?#", "+"))
         body.addView(grid, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 3f))
         root.addView(body)
     }
@@ -581,25 +581,9 @@ class ControlKeyboardService : InputMethodService() {
         if (!::numbersPanel.isInitialized) return
         numbersPanel.removeAllViews()
 
-        // The first screen includes digits plus the punctuation users need most.
-        // Remaining pages hold the less frequently used symbols.
-        val pages = listOf(
-            listOf(
-                "1", "2", "3", "4", "5", "6", "7",
-                "8", "9", "0", ",", ".", "?", "!",
-                "$", "/", "€", "@", "#", "%"
-            ),
-            listOf("&", "*", "+", "=", "(", ")", "-", "_", "\"", "'"),
-            listOf(":", ";", "\\", "[", "]", "{", "}", "<", ">", "£"),
-            listOf("|", "~", "^", "¥", "°", "…", "\u0060", "§", "©", "®")
-        )
-        if (symbolPage == 0) {
-            addCalculatorLayout(numbersPanel)
-        } else {
-            val keys = pages[symbolPage.coerceIn(0, pages.lastIndex)]
-            keys.chunked(5).forEach { addNumberRow(numbersPanel, it) }
-            addControlRow(numbersPanel, listOf("ABC", "PAGE", ",", ".", "ENTER"))
-        }
+        // One compact number screen; programming symbols remain in the dedicated </> mode.
+        symbolPage = 0
+        addCalculatorLayout(numbersPanel)
     }
 
     private fun addSpacer(row: LinearLayout, weight: Float) {
