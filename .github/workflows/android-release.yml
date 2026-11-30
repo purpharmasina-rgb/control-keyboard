@@ -3,6 +3,8 @@ name: Android Release APK
 on:
   push:
     branches: [ main, master ]
+    paths-ignore:
+      - "council.md"
   workflow_dispatch:
 
 jobs:
