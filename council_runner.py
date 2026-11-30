@@ -38,7 +38,7 @@ def extract_answer(result):
         )
     if isinstance(content, str) and content.strip():
         answer = content.strip()
-        meta_markers = ("the user wants me to", "let me plan", "let me draft", "i need to make sure", "my chain of thought")
+        meta_markers = ("the user wants me", "key instructions:", "let me ", "i need to ", "i should ", "my chain of thought", "here is my plan", "here's my plan")
         if any(marker in answer.lower() for marker in meta_markers):
             return ""
         return answer
