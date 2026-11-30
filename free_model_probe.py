@@ -13,11 +13,12 @@ PROVIDERS = [
         "kind": "gemini",
     },
     {
-        "name": "Groq Free",
-        "model": "openai/gpt-oss-120b",
-        "key": "GROQ_API_KEY",
-        "url": "https://api.groq.com/openai/v1/chat/completions",
-        "kind": "openai",
+        "name": "Cloudflare Workers AI Free",
+        "model": "@cf/zai-org/glm-4.7-flash",
+        "key": "CLOUDFLARE_API_TOKEN",
+        "account_key": "CLOUDFLARE_ACCOUNT_ID",
+        "url": "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/@cf/zai-org/glm-4.7-flash",
+        "kind": "cloudflare",
     },
     {
         "name": "SambaNova Cloud Free",
@@ -35,7 +36,15 @@ for provider in PROVIDERS:
         print(f"FAIL | {provider['name']} | missing secret {provider['key']}")
         continue
     try:
-        if provider["kind"] == "gemini":
+        if provider["kind"] == "cloudflare":
+            account_id = os.getenv(provider["account_key"], "").strip()
+            if not account_id:
+                print(f"FAIL | {provider['name']} | missing secret {provider['account_key']}")
+                continue
+            headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+            url = provider["url"].format(account_id=account_id)
+            payload = {"messages": [{"role": "user", "content": PROMPT}], "max_tokens": 100, "temperature": 0}
+        elif provider["kind"] == "gemini":
             headers = {"x-goog-api-key": key, "Content-Type": "application/json"}
             payload = {
                 "contents": [{"role": "user", "parts": [{"text": PROMPT}]}],
@@ -43,18 +52,23 @@ for provider in PROVIDERS:
             }
         else:
             headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+            url = provider["url"]
             payload = {
                 "model": provider["model"],
                 "messages": [{"role": "user", "content": PROMPT}],
                 "max_tokens": 100,
                 "temperature": 0,
             }
-        response = requests.post(provider["url"], headers=headers, json=payload, timeout=TIMEOUT)
+        if provider["kind"] == "gemini":
+            url = provider["url"]
+        response = requests.post(url, headers=headers, json=payload, timeout=TIMEOUT)
         if not response.ok:
             print(f"FAIL | {provider['name']} | HTTP_{response.status_code}: {response.text[:200]}")
             continue
         data = response.json()
-        if provider["kind"] == "gemini":
+        if provider["kind"] == "cloudflare":
+            answer = ((data.get("result") or {}).get("response") or "")
+        elif provider["kind"] == "gemini":
             candidates = data.get("candidates") or []
             parts = ((candidates[0].get("content") or {}).get("parts") or []) if candidates else []
             answer = " ".join(p.get("text", "") for p in parts if isinstance(p, dict))
