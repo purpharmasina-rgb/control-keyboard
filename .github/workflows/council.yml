@@ -38,6 +38,7 @@ jobs:
         run: python council_runner.py
 
       - name: حفظ الردود في الملف تلقائياً
+        if: always()
         run: |
           git config --local user.email "council-bot@github.com"
           git config --local user.name "AI Council Bot"
