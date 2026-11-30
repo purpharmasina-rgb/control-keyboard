@@ -71,79 +71,33 @@
 **الموديل المنفذ:** nvidia/nemotron-3-ultra-550b-a55b:free
 
 ### ⚙️ الرؤية الهندسية
-The user wants me to act as an independent member of a "Supreme Council for Ideas and Innovation," specifically as a Principal Engineer and Architecture Reviewer. I need to analyze the idea (a new generation of Android keyboards with an "Intent Layer" concept) and previous opinions, then provide a practical, specific opinion in clear Arabic/Egyptian Arabic.
 
-Key instructions:
-- Don't repeat what previous members said
-- Add actionable decisions or solutions
-- Mention risks and tradeoffs
-- Keep it focused and rich, within 500-700 words max
-- Act as Principal Engineer and Architecture Reviewer
-- Convert idea into technical architecture, define components, data, privacy, risks, and realistic build plan
+**مراجعة Nemotron — تنقيح تحريري للمخرجات**
 
-The previous opinion was from "Creative Architect" who proposed:
-- Intent Bar instead of suggestion bar
-- Driver Mode as MVP core
-- Smart Snip with OCR
-- Hardware-backed privacy
-- Technical architecture: Rust + JNI, Phi-3-mini/Gemma 2B INT4, Whisper.cpp tiny, SQLCipher + sqlite-vec, Dynamic Feature Module
-- Backendless MVP
-- 6-8 week MVP
+**الحكم الهندسي:** اتجاه Intent Layer واعد، لكن لا يمكن تنفيذ التصور الأول كما هو على هاتف متوسط؛ بعض مكونات الذكاء المقترحة أثقل من أن تعيش داخل عملية لوحة المفاتيح نفسها.
 
-So as the Principal Engineer and Architecture Reviewer, I should NOT repeat these. I should add value by:
-- Critiquing the technical feasibility (the architecture reviewer role)
-- Pointing out real engineering risks
-- Making concrete decisions
-- Being realistic about the build plan
+**المشكلات التي يجب حسمها:**
 
-Let me think about what a real principal engineer would say about this architecture. Let me be critical and add real value.
+1. **حجم النموذج والذاكرة:** نموذج محلي بحجم يقارب 1.5GB لا ينبغي تحميله داخل عملية `InputMethodService`. لوحة المفاتيح يجب أن تظل سريعة وخفيفة؛ وإلا فهناك خطر بطء بدء التشغيل أو قتل العملية بسبب ضغط الذاكرة.
+2. **دورة حياة IME:** Android قد يوقف خدمة لوحة المفاتيح ويعيد إنشاءها. لذلك لا يجوز أن يعتمد الإدخال الأساسي على بقاء نموذج لغوي محمّلًا في الذاكرة.
+3. **StrongBox:** مخصص لحماية مفاتيح التشفير والعمليات الأمنية المدعومة عتاديًا، وليس لتشغيل Whisper أو نماذج اللغة. يجب فصل مفهوم حماية البيانات عن مكان تنفيذ النموذج.
+4. **Smart Snip:** قراءة محتوى التطبيقات الأخرى قد تتطلب Accessibility Service، وهو مسار شديد الحساسية للخصوصية وسياسات Google Play. لا تجعله شرطًا لنجاح النسخة الأولى.
+5. **تنفيذ الإجراءات بين التطبيقات:** لا تفترض أن الكيبورد يستطيع تنفيذ أوامر حساسة داخل أي تطبيق. استخدم Intent وواجهات Android الرسمية، واطلب تأكيد المستخدم قبل أي إجراء خارجي أو حساس.
 
-Key technical concerns I should raise (as architecture reviewer):
+**المعمارية المقترحة:**
 
-1. **The RAM/performance claims are optimistic.** Phi-3-mini INT4 is ~1.5GB RAM, but on a mid-range phone with 4GB RAM total, having a keyboard (which is always resident) hold 1.5GB is a death sentence. Android will kill the keyboard process. IMEs must be lightweight and fast. This is a fundamental conflict. The keyboard process needs to respond in <16ms for keystrokes. Loading a 1.5GB model into an always-on IME is not viable on mid-range.
+- **Keyboard UI / IME:** مسؤولة عن عرض المفاتيح والإدخال والتصحيح الأساسي فقط، وتعمل حتى لو تعطلت كل خدمات الذكاء.
+- **Intent Engine:** طبقة مستقلة تحول اختيار المستخدم إلى إجراء واضح ومحدود الصلاحيات.
+- **Inference Service اختيارية:** إذا أثبتت الاختبارات الحاجة إلى نموذج محلي، يعمل في خدمة منفصلة عند الطلب، مع حدود للذاكرة والوقت، ولا يعطل الكتابة عند فشله.
+- **Data & Privacy:** أقل قدر ممكن من البيانات، تخزين محلي مشفر عند الحاجة، وعدم إرسال نصوص المستخدم إلى خادم دون موافقة واضحة.
 
-2. **IME lifecycle constraints.** Android IMEs (InputMethodService) have strict constraints. The service can be killed and restarted. You can't rely on a big model staying in memory. Cold start of a keyboard must be instant.
+**قرار النسخة الأولى:** لا تضع LLM أو Whisper ثقيلًا داخل IME، ولا تبدأ بـ Smart Snip أو أوامر مالية أو إجراءات عالية الحساسية. ابدأ بكيبورد مستقر وشريط نية محدود يستخدم واجهات Android الرسمية. اختبر خدمة الذكاء المنفصلة لاحقًا على أجهزة RAM مختلفة قبل اعتمادها.
 
-3. **Protected Confirmation / StrongBox** - these are for specific cryptographic operations with user confirmation, NOT for running ML models. This is a misunderstanding of what these APIs do. StrongBox is a hardware security module for key storage. You can't run Whisper inside StrongBox. This is a factual error I should correct.
+**اختبارات القبول:** قياس زمن ظهور الكيبورد، زمن الاستجابة لكل ضغطة، استهلاك الذاكرة، معدل إعادة تشغيل IME، واختبار استمرار الكتابة عند إيقاف Intent Engine. أي فشل في خدمة الذكاء يجب ألا يمنع المستخدم من الكتابة.
 
-4. **Deep Link / Autofill for actions** - "request bank transfer" via keyboard is a huge security/privacy risk and probably won't work across apps due to Android's security model. Autofill API is for form fields with user's explicit autofill service selection. Injecting actions into arbitrary apps is not straightforward.
+**القرار:** موافقة مشروطة على الفكرة، ورفض تحميل نموذج كبير داخل عملية الكيبورد. افصل الإدخال عن الذكاء، وأجّل الميزات ذات الصلاحيات الحساسة إلى ما بعد إثبات قيمة الـ MVP.
 
-5. **Accessibility Service** - Smart Snip OCR of screen content would require an Accessibility Service which has huge privacy implications and Google Play policy scrutiny. Reading screen content across apps is heavily restricted.
-
-6. **Whisper.cpp tiny for Arabic** - accuracy for Arabic dialect is questionable. tiny model is weak.
-
-7. **Testing plan and metrics** - the previous answer got cut off.
-
-8. **Realistic build plan** - 6-8 weeks is unrealistic for all this. A realistic MVP is much narrower.
-
-Let me structure my response as a Principal Engineer / Architecture Reviewer:
-
-1. Verdict on the architecture (approve/conditional/reject parts)
-2. Critical technical corrections (the factual errors)
-3. Concrete decisions I'm making as reviewer
-4. Realistic MVP re-scoping
-5. Risks and tradeoffs
-6. Build plan
-
-Let me write this in Egyptian Arabic, focused, 500-700 words.
-
-Let me draft:
-
----
-
-**رأي كبير المهندسين ومراجع المعمارية**
-
-أنا موافق على الاتجاه العام (Intent Layer) لكن المعمارية الحالية فيها أخطاء جوهرية هتفشل في البروتوتايب. دي مراجعة تنفيذية مش إعادة تصميم.
-
-**أولاً: أخطاء تقنية لازم تتصحح قبل أي كود:**
-
-1. **StrongBox / Protected Confirmation مش مكان تشغيل موديلات.** دي APIs لتخزين مفاتيح التشفير في شريحة آمنة (HSM) وتأكيد عمليات crypto بموافقة المستخدم. مستحيل تشغّل Whisper أو LM جواها. الخصوصية الحقيقية تجي من إن الموديل on-device في process عادي + التشفير، مش من الـ StrongBox.صحح الوصف ده قبل ما تسوّق ليه.
-
-2. **تعارض قاتل: موديل 1.5GB جوه IME.** لوحة المفاتيح (InputMethodService) لازم تفتح فورًا وترد على الضغطة في أقل من 16ms. Android بيقتل الـ IME process ويعيد تشغيله باستمرار. موديل 1.5GB مقيم دايمًا = OOM kill متكرر + تجربة كارثة على 4GB RAM. **قرار:** الموديل الصغير مايعيشش في process الكيبورد. يعيش في **Service منفصل (Bound Service)** بيتحمّل عند الطلب بس، والكيبورد يتكلم معاه عبر AIDL. لو الموديل مش جاهز، شريط النية يرجع لأفعال static بسيطة فورًا.
-
-3. **Smart Snip محتاج Accessibility Service**، وده بيقرأ الشاشة كلها = خطر خصوصية كبير +
-
-**الموديل المنفذ:** baidu/ernie-5.5-flash-preview:free
+**الموديل المنفذ:** nvidia/nemotron-3-ultra-550b-a55b:free
 
 ### 🧠 رؤية استراتيجية المنتج
 
