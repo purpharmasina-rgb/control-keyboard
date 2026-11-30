@@ -45,9 +45,9 @@ ROLES = [
         "instruction": "اختبر الفكرة ضد الاستخدام الحقيقي والمنافسة والقيود، ثم اقترح خطة MVP ومقاييس نجاح.",
         "heading": "🧠 رؤية استراتيجية المنتج",
         "models": [
-            "google/gemma-4-26b-a4b-it:free",
+            "inclusionai/ling-3.2-flash:free",
+            "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
             "particle-ai/particle-1:free",
-            "google/gemma-4-31b-it:free",
             "nvidia/nemotron-3.5-super-vl:free",
             "recursive/flint-v1.0:free",
             "openrouter/free",
@@ -118,6 +118,113 @@ def ask_once(model_id, prompt):
         ],
         "max_tokens": 900,
         "temperature": 0.3,
+    }
+    if model_id == "inclusionai/ling-3.2-flash:free":
+        payload["reasoning"] = {"enabled": False}
+    # Continue using the same OpenAI-compatible request shape.
+    response = SESSION.post(URL, headers=headers, json=payload, timeout=TIMEOUT)
+    if not response.ok:
+        return "", "", f"HTTP {response.status_code}: {response.text[:260]}"
+    try:
+        result = response.json()
+    except ValueError:
+        return "", "", "Invalid JSON response"
+    answer = extract_answer(result)
+    served_model = str(result.get("model") or model_id)
+    if not answer:
+        choice = (result.get("choices") or [{}])[0]
+        message = choice.get("message") or {}
+        content = message.get("content") or ""
+        if isinstance(content, list):
+            content = " ".join(p.get("text", "") for p in content if isinstance(p, dict))
+        sample = str(content)[:90].replace("\\n", " ")
+        return "", served_model, f"Rejected output quality; sample={sample!r}"
+    return answer, served_model, ""
+
+
+def ask_role(config, context, used_models):
+    prompt = f"""دورك: {config['role']}
+مهمتك: {config['instruction']}
+
+قدّم رأيًا مستقلًا نهائيًا بالعربية الواضحة في 250 إلى 350 كلمة.
+حلل الفكرة، وأضف قرارات عملية ومخاطر ومفاضلات قابلة للتنفيذ.
+لا تكرر الأعضاء السابقين. لا تكتب ملاحظات عن كيفية إعداد الإجابة أو صياغتها.
+
+سياق الجلسة:
+{context[-7000:]}
+"""
+    errors = []
+    for model_id in config["models"]:
+        if model_id != "openrouter/free" and model_id in used_models:
+            continue
+        for attempt in range(2):
+            try:
+                answer, served_model, error = ask_once(model_id, prompt)
+            except requests.Timeout:
+                answer, served_model, error = "", model_id, "Request timeout"
+            except requests.RequestException as exc:
+                answer, served_model, error = "", model_id, str(exc)[:180]
+            if answer and served_model not in used_models:
+                print(f"PASS | {config['role']} | {served_model}", flush=True)
+                return answer, served_model, ""
+            if answer and served_model in used_models:
+                error = f"Duplicate served model rejected: {served_model}"
+            errors.append(f"{model_id}: {error}")
+            if "429" in error and attempt == 0:
+                time.sleep(3)
+                continue
+            break
+    return "", "", " | ".join(errors[-6:])
+
+
+if not API_KEY:
+    fail("OPENROUTER_API_KEY is missing.")
+if not COUNCIL_FILE.is_file():
+    fail("council.md was not found.")
+
+current = COUNCIL_FILE.read_text(encoding="utf-8")
+base = current.split("### 🎨 رؤية المعماري الإبداعي", 1)[0]
+base = base.split(PARTIAL_PREFIX, 1)[0].rstrip()
+if not base:
+    fail("The council proposal is empty.")
+
+transcript = base
+successes = []
+failures = []
+used_models = set()
+
+for config in ROLES:
+    answer, served_model, error = ask_role(config, transcript, used_models)
+    if answer:
+        used_models.add(served_model)
+        transcript += (
+            f"\\n\\n### {config['heading']}\\n{answer}"
+            f"\\n\\n**الموديل المنفذ فعليًا:** {served_model}"
+        )
+        successes.append((config["role"], served_model))
+    else:
+        transcript += (
+            f"\\n\\n### {config['heading']}\\n"
+            "لم يجتز أي موديل مجاني لهذا الدور فحص جودة الإجابة؛ لم نعتمد ردًا غير صالح.\\n"
+            f"**تفاصيل الفشل:** {error}"
+        )
+        failures.append(config["role"])
+
+if len(successes) == len(ROLES):
+    transcript += f"\\n\\n{DONE_MARKER}"
+    print("COUNCIL_COMPLETE: 3/3 distinct free-model responses passed quality checks.", flush=True)
+else:
+    transcript += f"\\n\\n{PARTIAL_PREFIX} {len(successes)}/3 -->"
+    print(
+        f"COUNCIL_INCOMPLETE: {len(successes)}/3; failed roles: "
+        + ", ".join(failures),
+        flush=True,
+    )
+
+COUNCIL_FILE.write_text(transcript + "\\n", encoding="utf-8")
+if failures:
+    raise SystemExit(1)
+
     }
     response = SESSION.post(URL, headers=headers, json=payload, timeout=TIMEOUT)
     if not response.ok:
