@@ -38,10 +38,9 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          SAMBANOVA_API_KEY: ${{ secrets.SAMBANOVA_API_KEY }}
         run: |
           missing=0
-          for key in GEMINI_API_KEY CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID SAMBANOVA_API_KEY; do
+          for key in GEMINI_API_KEY CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
             if [ -z "${!key}" ]; then
               echo "Missing repository secret: $key"
               missing=1
@@ -54,13 +53,12 @@ jobs:
             echo "Council not started. Add the three free-provider API keys as GitHub Actions secrets."
           fi
 
-      - name: تشغيل جلسة المجلس بثلاثة مزودين مستقلين
+      - name: تشغيل جلسة المجلس بثلاثة موديلات تم التحقق منها
         if: steps.credentials.outputs.ready == 'true'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          SAMBANOVA_API_KEY: ${{ secrets.SAMBANOVA_API_KEY }}
         run: python council_runner.py
 
       - name: حفظ الردود في الملف تلقائياً
