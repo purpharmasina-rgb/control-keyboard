@@ -9,7 +9,7 @@ import requests
 COUNCIL_FILE = Path("council.md")
 DONE_MARKER = "<!-- COUNCIL_DONE -->"
 PARTIAL_PREFIX = "<!-- COUNCIL_PARTIAL:"
-TIMEOUT = (10, 60)
+TIMEOUT = (10, 90)
 SESSION = requests.Session()
 
 # One independently hosted model per role; all are intended for permanent $0 tiers.
@@ -67,7 +67,19 @@ def fail(message):
 
 def extract_text(result, kind):
     if kind == "cloudflare":
-        return ((result.get("result") or {}).get("response") or "")
+        cloud_result = result.get("result") or {}
+        response_text = cloud_result.get("response") or ""
+        if response_text:
+            return response_text
+        choices = cloud_result.get("choices") or result.get("choices") or []
+        if choices:
+            content = (choices[0].get("message") or {}).get("content")
+            if isinstance(content, list):
+                return "\n".join(
+                    p.get("text", "") for p in content if isinstance(p, dict)
+                )
+            return content if isinstance(content, str) else ""
+        return ""
     if kind == "gemini":
         candidates = result.get("candidates") or []
         if not candidates:
@@ -164,14 +176,16 @@ def request_model(config, prompt):
         }
 
     last_error = ""
-    for attempt in range(2):
+    for attempt in range(3):
         try:
             response = SESSION.post(
                 endpoint, headers=headers, json=payload, timeout=TIMEOUT
             )
-            if response.status_code == 429 and attempt == 0:
-                last_error = "HTTP 429 rate limit"
-                time.sleep(8)
+            if response.status_code in (429, 500, 502, 503, 504) and attempt < 2:
+                last_error = f"HTTP {response.status_code} temporary provider capacity/rate limit"
+                retry_after = response.headers.get("Retry-After")
+                delay = float(retry_after) if retry_after and retry_after.replace(".", "", 1).isdigit() else 8 * (attempt + 1)
+                time.sleep(min(delay, 45))
                 continue
             if not response.ok:
                 return "", f"HTTP {response.status_code}: {response.text[:240]}"
@@ -187,8 +201,8 @@ def request_model(config, prompt):
             last_error = "Request timeout"
         except requests.RequestException as exc:
             last_error = f"{type(exc).__name__}: {str(exc)[:160]}"
-        if attempt == 0:
-            time.sleep(2)
+        if attempt < 2:
+            time.sleep(3 * (attempt + 1))
     return "", last_error or "Provider request failed"
 
 
