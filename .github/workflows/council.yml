@@ -47,5 +47,5 @@ jobs:
             echo "لا توجد تغييرات لحفظها."
             exit 0
           fi
-          git commit -m "تحديث ردود أعضاء المجلس تلقائياً"
+          git commit -m "تحديث ردود أعضاء المجلس تلقائياً [skip ci]"
           git push origin "HEAD:${GITHUB_REF_NAME}"
