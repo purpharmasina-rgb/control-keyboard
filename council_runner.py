@@ -1,5 +1,6 @@
 import os
 import sys
+import time
 from pathlib import Path
 
 import requests
@@ -8,7 +9,10 @@ API_KEY = os.environ.get("OPENROUTER_API_KEY", "").strip()
 URL = "https://openrouter.ai/api/v1/chat/completions"
 COUNCIL_FILE = Path("council.md")
 DONE_MARKER = "<!-- COUNCIL_DONE -->"
-REQUEST_TIMEOUT = (15, 90)
+PARTIAL_MARKER = "<!-- COUNCIL_PARTIAL:"
+TIMEOUT = (15, 120)
+PROVEN_FALLBACK = "nvidia/nemotron-3-ultra-550b-a55b:free"
+SESSION = requests.Session()
 
 
 def fail(message):
@@ -17,111 +21,148 @@ def fail(message):
 
 
 if not API_KEY:
-    fail("OPENROUTER_API_KEY is missing. Add it in Settings > Secrets and variables > Actions.")
-
+    fail("OPENROUTER_API_KEY is missing.")
 if not COUNCIL_FILE.is_file():
-    fail("council.md was not found in the repository root.")
-
-current_content = COUNCIL_FILE.read_text(encoding="utf-8")
-if current_content.strip().endswith(DONE_MARKER):
-    print("الجلسة مكتملة بالفعل.")
-    raise SystemExit(0)
+    fail("council.md was not found.")
 
 
-def ask_model(model_id, role_name, role_instruction, context):
+def extract_answer(result):
+    choices = result.get("choices")
+    if not isinstance(choices, list) or not choices:
+        return ""
+    message = choices[0].get("message") or {}
+    content = message.get("content")
+    if isinstance(content, list):
+        content = "\\n".join(
+            part.get("text", "") for part in content if isinstance(part, dict)
+        )
+    if isinstance(content, str) and content.strip():
+        return content.strip()
+    # Some reasoning models put their useful response in a separate field.
+    for key in ("reasoning", "refusal"):
+        value = message.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return ""
+
+
+def ask_once(model_id, prompt):
     headers = {
         "Authorization": f"Bearer {API_KEY}",
         "Content-Type": "application/json",
+        "HTTP-Referer": "https://github.com/purpharmasina-rgb/control-keyboard",
+        "X-Title": "PurePharma AI Council",
     }
-    prompt = f"""
-أنت الآن داخل غرفة المجلس العليا مع زميليك لمراجعة وتطوير الأفكار في هذا المشروع.
-دورك: {role_name} - {role_instruction}
-اقرأ محتوى الملف التالي بعناية، وإذا سبقك عضو آخر في الرد، ناقشه وطور كلامه بعمق ووضوح:
-
-{context}
-"""
     payload = {
         "model": model_id,
         "messages": [{"role": "user", "content": prompt}],
-        "max_tokens": 1200,
+        "max_tokens": 900,
+        "temperature": 0.7,
     }
-
+    response = SESSION.post(URL, headers=headers, json=payload, timeout=TIMEOUT)
+    if not response.ok:
+        return "", f"HTTP {response.status_code}: {response.text[:500]}"
     try:
-        response = requests.post(
-            URL,
-            headers=headers,
-            json=payload,
-            timeout=REQUEST_TIMEOUT,
-        )
-        if not response.ok:
-            details = response.text[:1200]
-            return f"⚠️ فشل {model_id}: HTTP {response.status_code}\n{details}"
-
-        try:
-            result = response.json()
-        except ValueError:
-            return f"⚠️ فشل {model_id}: استجابة غير صالحة بصيغة JSON."
-
-        choices = result.get("choices")
-        if not isinstance(choices, list) or not choices:
-            error = result.get("error", result)
-            return f"⚠️ فشل {model_id}: لم يرجع المزود إجابة صالحة.\n{str(error)[:1200]}"
-
-        message = choices[0].get("message", {})
-        content = message.get("content") if isinstance(message, dict) else None
-        if isinstance(content, list):
-            content = "\n".join(
-                item.get("text", "") for item in content if isinstance(item, dict)
-            )
-        if not isinstance(content, str) or not content.strip():
-            return f"⚠️ فشل {model_id}: الإجابة فارغة."
-
-        return content.strip()
-
-    except requests.Timeout:
-        return f"⚠️ انتهت مهلة الاتصال مع {model_id} بعد 90 ثانية."
-    except requests.RequestException as exc:
-        return f"⚠️ تعذر الاتصال بـ {model_id}: {exc}"
+        result = response.json()
+    except ValueError:
+        return "", "Invalid JSON response"
+    answer = extract_answer(result)
+    if not answer:
+        choice = (result.get("choices") or [{}])[0]
+        message = choice.get("message") or {}
+        return "", "Empty assistant output; fields=" + ",".join(sorted(message.keys()))
+    return answer, ""
 
 
-models = [
+def ask_role(role, instruction, context, preferred_models):
+    prompt = f"""أنت عضو مستقل في غرفة المجلس العليا للابتكار.
+مهمتك ودورك: {role}
+تعليماتك: {instruction}
+
+حلل الفكرة والآراء السابقة، وقدّم رأيًا عمليًا محددًا بالعربية المصرية/العربية الواضحة.
+لا تكرر كلام الأعضاء السابقين. أضف قرارات أو حلولًا قابلة للتنفيذ، واذكر المخاطر والمفاضلات.
+اجعل إجابتك مركزة وغنية، في حدود 500-700 كلمة كحد أقصى.
+
+سياق الجلسة:
+{context[-14000:]}
+"""
+    tried = []
+    candidates = []
+    for model in preferred_models + [PROVEN_FALLBACK, "openrouter/free",
+                                     "nvidia/nemotron-3.5-lightning:free",
+                                     "recursive/flint-v1.0:free",
+                                     "particle-ai/particle-1:free"]:
+        if model not in candidates:
+            candidates.append(model)
+
+    for model_id in candidates:
+        for attempt in range(2):
+            try:
+                answer, error = ask_once(model_id, prompt)
+            except requests.Timeout:
+                answer, error = "", "Request timeout"
+            except requests.RequestException as exc:
+                answer, error = "", str(exc)[:400]
+            if answer:
+                print(f"نجح دور {role} باستخدام {model_id}.", flush=True)
+                return answer, model_id
+            tried.append(f"{model_id}: {error}")
+            # Brief retry for temporary upstream/provider throttling.
+            if "429" in error and attempt == 0:
+                time.sleep(4)
+                continue
+            break
+    return "", " | ".join(tried[-5:])
+
+
+current = COUNCIL_FILE.read_text(encoding="utf-8")
+if DONE_MARKER in current:
+    print("جلسة المجلس مكتملة بالفعل؛ لا توجد إعادة تشغيل.")
+    raise SystemExit(0)
+
+# Strip results from a previous partial attempt so the council does not debate error logs.
+base = current.split("### 🎨 رؤية", 1)[0].split("<!-- COUNCIL_PARTIAL:", 1)[0].rstrip()
+roles = [
     (
-        "nvidia/nemotron-3-ultra-550b-a55b:free",
-        "Nemotron (معماري التصميم والتجربة)",
-        "ركز على تجربة المستخدم، البساطة، والابتكار البصري والعملي.",
-        "🎨 رؤية Nemotron",
+        "المعماري الإبداعي وتجربة المستخدم",
+        "اكتشف فرصة ابتكار كبيرة، وصغ تجربة استخدام مختلفة وقابلة للتطبيق.",
+        ["nvidia/nemotron-3-ultra-550b-a55b:free"],
+        "🎨 رؤية المعماري الإبداعي",
     ),
     (
-        "baidu/ernie-5.5-flash-preview:free",
-        "ERNIE (كبير المهندسين)",
-        "افحص البنية الهندسية، اكتشف الثغرات، وناقش الرؤية السابقة بموضوعية.",
-        "⚙️ رؤية ERNIE",
+        "كبير المهندسين ومراجع المعمارية",
+        "حوّل الفكرة إلى بنية تقنية، وحدد المكونات والبيانات والخصوصية والمخاطر وخطة بناء واقعية.",
+        ["baidu/ernie-5.5-flash-preview:free", "nvidia/nemotron-3.5-lightning:free"],
+        "⚙️ الرؤية الهندسية",
     ),
     (
-        "google/gemma-4-31b-it:free",
-        "Gemma (مهندس السيناريوهات غير المتوقعة)",
-        "اجمع بين الرؤى السابقة، أضف زاوية إبداعية غير متوقعة، وضع خطة تنفيذ.",
-        "🧠 رؤية Gemma",
+        "استراتيجي المنتج وناقد السيناريوهات",
+        "اختبر الفكرة ضد الاستخدام الحقيقي والمنافسة والقيود، ثم اقترح خطة MVP ومقاييس نجاح.",
+        ["google/gemma-4-31b-it:free", "recursive/flint-v1.0:free"],
+        "🧠 رؤية استراتيجية المنتج",
     ),
 ]
 
-updated_content = current_content.rstrip()
-success_count = 0
-for model_id, role_name, instruction, heading in models:
-    reply = ask_model(model_id, role_name, instruction, updated_content)
-    updated_content += f"\n\n### {heading}:\n{reply}"
-    if not reply.startswith("⚠️"):
-        success_count += 1
-        print(f"نجح {model_id}.")
+transcript = base
+successes = []
+failures = []
+for role, instruction, preferred, heading in roles:
+    answer, used_model = ask_role(role, instruction, transcript, preferred)
+    if answer:
+        transcript += f"\\n\\n### {heading}\\n{answer}\\n\\n<text>الموديل المنفذ: {used_model}</text>"
+        successes.append((role, used_model))
     else:
-        print(f"تعذر {model_id}: {reply[:300]}")
+        transcript += f"\\n\\n### {heading}\\nتعذر الحصول على رد بعد تجربة البدائل: {used_model}"
+        failures.append(role)
 
-if success_count == len(models):
-    updated_content += f"\n\n{DONE_MARKER}"
+if not failures:
+    transcript += f"\\n\\n{DONE_MARKER}"
+    status = "اكتمل المجلس: 3/3 أدوار."
 else:
-    updated_content += f"\n\n<!-- COUNCIL_PARTIAL: {success_count}/{len(models)} -->"
+    transcript += f"\\n\\n<!-- COUNCIL_PARTIAL: {len(successes)}/3 -->"
+    status = f"نتيجة جزئية: {len(successes)}/3 أدوار؛ المتعذر: {', '.join(failures)}"
 
-COUNCIL_FILE.write_text(updated_content + "\n", encoding="utf-8")
-print(f"اكتملت المحاولة: {success_count}/{len(models)} موديلات نجحت.")
-if success_count != len(models):
+COUNCIL_FILE.write_text(transcript + "\\n", encoding="utf-8")
+print(status, flush=True)
+if failures:
     raise SystemExit(1)
