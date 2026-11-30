@@ -1,76 +1,59 @@
-import json
 import os
 import sys
 import requests
 
-TIMEOUT = (10, 45)
-PROMPT = "Reply with exactly: MODEL_CONNECTION_OK"
-results = []
+API_KEY = os.getenv("OPENROUTER_API_KEY", "").strip()
+URL = "https://openrouter.ai/api/v1/chat/completions"
+TIMEOUT = (10, 60)
+PROMPT = "Reply with exactly: FREE_COUNCIL_MODEL_OK"
+MODELS = [
+    "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "baidu/ernie-5.5-flash-preview:free",
+    "google/gemma-4-31b-it:free",
+]
+passed = 0
 
-def record(name, ok, detail):
-    results.append({"model": name, "ok": ok, "detail": detail})
-    print(("PASS" if ok else "FAIL") + " | " + name + " | " + detail, flush=True)
-
-def gemini_probe():
-    key = os.getenv("GEMINI_API_KEY", "").strip()
-    model = "gemini-2.5-flash"
-    if not key:
-        record(model, False, "MISSING_SECRET:GEMINI_API_KEY")
-        return
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-    try:
-        r = requests.post(url, params={"key": key}, json={
-            "contents": [{"parts": [{"text": PROMPT}]}],
-            "generationConfig": {"maxOutputTokens": 24, "temperature": 0}
-        }, timeout=TIMEOUT)
-        if not r.ok:
-            record(model, False, f"HTTP_{r.status_code}: {r.text[:220]}")
-            return
-        data = r.json()
-        text = "".join(p.get("text", "") for c in data.get("candidates", [])
-                       for p in c.get("content", {}).get("parts", []))
-        record(model, bool(text.strip()), "response_received" if text.strip() else "EMPTY_RESPONSE")
-    except requests.RequestException as e:
-        record(model, False, "NETWORK_ERROR:" + str(e)[:180])
-
-def electronhub_probe(model):
-    key = os.getenv("ELECTRONHUB_API_KEY", "").strip()
-    if not key:
-        record(model, False, "MISSING_SECRET:ELECTRONHUB_API_KEY")
-        return
-    headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
-    base = "https://api.electronhub.ai/v1"
-    try:
-        catalog = requests.get(base + "/models", headers=headers, timeout=TIMEOUT)
-        if not catalog.ok:
-            record(model, False, f"CATALOG_HTTP_{catalog.status_code}: {catalog.text[:180]}")
-            return
-        entries = catalog.json().get("data", [])
-        ids = {item.get("id") for item in entries if isinstance(item, dict)}
-        if model not in ids:
-            record(model, False, "MODEL_ID_NOT_IN_ACCOUNT_CATALOG")
-            return
-        r = requests.post(base + "/chat/completions", headers=headers, json={
-            "model": model,
-            "messages": [{"role": "user", "content": PROMPT}],
-            "max_tokens": 24,
-            "temperature": 0
-        }, timeout=TIMEOUT)
-        if not r.ok:
-            record(model, False, f"INFERENCE_HTTP_{r.status_code}: {r.text[:220]}")
-            return
-        data = r.json()
-        content = (data.get("choices") or [{}])[0].get("message", {}).get("content", "")
-        record(model, bool(content and str(content).strip()),
-               "response_received" if content and str(content).strip() else "EMPTY_RESPONSE")
-    except (requests.RequestException, ValueError) as e:
-        record(model, False, "REQUEST_ERROR:" + str(e)[:180])
-
-gemini_probe()
-electronhub_probe("gpt-4o")
-electronhub_probe("claude-sonnet-4-6")
-
-passed = sum(1 for x in results if x["ok"])
-print(f"SUMMARY: {passed}/3 exact model endpoints passed.", flush=True)
-if passed != 3:
+if not API_KEY:
+    print("FAIL | OPENROUTER_API_KEY | missing secret")
     sys.exit(1)
+
+headers = {
+    "Authorization": f"Bearer {API_KEY}",
+    "Content-Type": "application/json",
+    "HTTP-Referer": "https://github.com/purpharmasina-rgb/control-keyboard",
+    "X-Title": "PurePharma Free Council Probe",
+}
+
+for model in MODELS:
+    try:
+        response = requests.post(
+            URL,
+            headers=headers,
+            json={
+                "model": model,
+                "messages": [{"role": "user", "content": PROMPT}],
+                "max_tokens": 80,
+                "temperature": 0,
+            },
+            timeout=TIMEOUT,
+        )
+        if not response.ok:
+            print(f"FAIL | {model} | HTTP_{response.status_code}: {response.text[:250]}")
+            continue
+        data = response.json()
+        choices = data.get("choices") or []
+        message = (choices[0].get("message") or {}) if choices else {}
+        content = message.get("content", "")
+        if isinstance(content, list):
+            content = " ".join(p.get("text", "") for p in content if isinstance(p, dict))
+        if not isinstance(content, str) or not content.strip():
+            print(f"FAIL | {model} | EMPTY_RESPONSE")
+            continue
+        served = data.get("model", model)
+        print(f"PASS | requested={model} | served={served} | response_received")
+        passed += 1
+    except (requests.RequestException, ValueError) as exc:
+        print(f"FAIL | {model} | {type(exc).__name__}: {str(exc)[:180]}")
+
+print(f"SUMMARY: {passed}/{len(MODELS)} free model endpoints passed.")
+sys.exit(0 if passed == len(MODELS) else 1)
