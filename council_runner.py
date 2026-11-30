@@ -133,7 +133,7 @@ def request_model(config, prompt):
                 },
                 {"role": "user", "content": prompt},
             ],
-            "max_tokens": 1300,
+            "max_tokens": 2400,
             "temperature": 0.3,
         }
     elif config["kind"] == "gemini":
@@ -152,7 +152,7 @@ def request_model(config, prompt):
                 }]
             },
             "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-            "generationConfig": {"temperature": 0.3, "maxOutputTokens": 1300},
+            "generationConfig": {"temperature": 0.3, "maxOutputTokens": 2400},
         }
     else:
         endpoint = config["endpoint"]
@@ -172,7 +172,7 @@ def request_model(config, prompt):
                 },
                 {"role": "user", "content": prompt},
             ],
-            "max_tokens": 1800,
+            "max_tokens": 2400,
             "temperature": 0.3,
         }
 
@@ -290,7 +290,7 @@ if len(successes) == len(ROLES):
             "الجولة الثالثة — الحكم النهائي",
             "بعد الاطلاع على المراجعات والمناقشة السابقة، أصدر حكمك النهائي: "
             "ما التوصيات التي تتمسك بها؟ ما الذي غيّرت رأيك فيه؟ وما أفضل 10 تحسينات "
-            "مرتبة بالأولوية إن كانت الأدلة تسمح؟ ميّز بوضوح بين المؤكد وما يحتاج فحص الكود."
+            "مرتبة بالأولوية؟ اكتب كل تحسين في سطر واحد مختصر يذكر العنصر والأولوية والإجراء. لا تترك القائمة فارغة. ميّز بين المؤكد وما يحتاج فحص الكود، ولا تكرر المقدمة."
         ),
     ]
     for round_name, instruction in round_specs:
