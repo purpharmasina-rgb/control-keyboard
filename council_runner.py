@@ -105,10 +105,10 @@ def validate_answer(answer):
     lowered = answer.lower()
     if any(marker in lowered for marker in META_MARKERS):
         return ""
+    # Validate substantive Arabic content by character volume, not a brittle
+    # whitespace word-count threshold (Arabic compounds and model formatting vary).
     arabic_chars = len(re.findall(r"[\u0600-\u06FF]", answer))
-    if arabic_chars < 25 or len(answer) < 90:
-        return ""
-    if len(answer.split()) < 35:
+    if arabic_chars < 35 or len(answer) < 120:
         return ""
     return answer
 
