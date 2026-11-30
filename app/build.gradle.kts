@@ -3,6 +3,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+dependencies {
+    testImplementation("junit:junit:4.13.2")
+}
+
 android {
     namespace = "com.purpharma.controlkeyboard"
     compileSdk = 36
@@ -11,8 +15,8 @@ android {
         applicationId = "com.purpharma.controlkeyboard"
         minSdk = 23
         targetSdk = 36
-        versionCode = 7
-        versionName = "1.5.1"
+        versionCode = 8
+        versionName = "1.5.2"
     }
 
     signingConfigs {
