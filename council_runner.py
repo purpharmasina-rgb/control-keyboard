@@ -197,7 +197,7 @@ def request_model(config, prompt):
             answer = validate_answer(extract_text(data, config["kind"]))
             if not answer:
                 raw = extract_text(data, config["kind"])
-                arabic_count = len(re.findall(r"[\\u0600-\\u06FF]", raw))
+                arabic_count = len(re.findall(r"[\u0600-\u06FF]", raw))
                 word_count = len(raw.split())
                 last_error = (
                     f"Arabic quality retry: chars={len(raw)}, "
