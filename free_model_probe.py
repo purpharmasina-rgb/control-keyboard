@@ -22,7 +22,7 @@ PROVIDERS = [
     },
     {
         "name": "SambaNova Cloud Free",
-        "model": "DeepSeek-V3.1",
+        "model": "gpt-oss-120b",
         "key": "SAMBANOVA_API_KEY",
         "url": "https://api.sambanova.ai/v1/chat/completions",
         "kind": "openai",
