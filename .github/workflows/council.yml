@@ -1,0 +1,37 @@
+name: AI Council Auto-Debate
+
+on:
+  push:
+    paths:
+      - 'council.md'
+
+permissions:
+  contents: write
+
+jobs:
+  run-council:
+    runs-on: ubuntu-latest
+    steps:
+      - name: سحب ملفات المستودع
+        uses: actions/checkout@v4
+
+      - name: تجهيز بايثون
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: تثبيت مكتبة الاتصال
+        run: pip install requests
+
+      - name: تشغيل جلسة المجلس
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: python council_runner.py
+
+      - name: حفظ الردود في الملف تلقائياً
+        run: |
+          git config --local user.email "council-bot@github.com"
+          git config --local user.name "AI Council Bot"
+          git add council.md
+          git commit -m "تحديث ردود أعضاء المجلس تلقائياً" || exit 0
+          git push
