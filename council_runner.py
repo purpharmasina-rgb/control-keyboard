@@ -9,7 +9,7 @@ import requests
 COUNCIL_FILE = Path("council.md")
 DONE_MARKER = "<!-- COUNCIL_DONE -->"
 PARTIAL_PREFIX = "<!-- COUNCIL_PARTIAL:"
-TIMEOUT = (10, 90)
+TIMEOUT = (10, 150)
 SESSION = requests.Session()
 
 # Three independently prompted models; two providers currently have confirmed free access.
@@ -133,7 +133,7 @@ def request_model(config, prompt):
                 },
                 {"role": "user", "content": prompt},
             ],
-            "max_tokens": 1800,
+            "max_tokens": 1300,
             "temperature": 0.3,
         }
     elif config["kind"] == "gemini":
@@ -152,7 +152,7 @@ def request_model(config, prompt):
                 }]
             },
             "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-            "generationConfig": {"temperature": 0.3, "maxOutputTokens": 1800},
+            "generationConfig": {"temperature": 0.3, "maxOutputTokens": 1300},
         }
     else:
         endpoint = config["endpoint"]
