@@ -109,7 +109,7 @@ updated_content = current_content.rstrip()
 success_count = 0
 for model_id, role_name, instruction, heading in models:
     reply = ask_model(model_id, role_name, instruction, updated_content)
-    updated_content += f"\\n\\n### {heading}:\\n{reply}"
+    updated_content += f"\n\n### {heading}:\n{reply}"
     if not reply.startswith("⚠️"):
         success_count += 1
         print(f"نجح {model_id}.")
@@ -117,11 +117,11 @@ for model_id, role_name, instruction, heading in models:
         print(f"تعذر {model_id}: {reply[:300]}")
 
 if success_count == len(models):
-    updated_content += f"\\n\\n{DONE_MARKER}"
+    updated_content += f"\n\n{DONE_MARKER}"
 else:
-    updated_content += f"\\n\\n<!-- COUNCIL_PARTIAL: {success_count}/{len(models)} -->"
+    updated_content += f"\n\n<!-- COUNCIL_PARTIAL: {success_count}/{len(models)} -->"
 
-COUNCIL_FILE.write_text(updated_content + "\\n", encoding="utf-8")
+COUNCIL_FILE.write_text(updated_content + "\n", encoding="utf-8")
 print(f"اكتملت المحاولة: {success_count}/{len(models)} موديلات نجحت.")
 if success_count != len(models):
     raise SystemExit(1)
