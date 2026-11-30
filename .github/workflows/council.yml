@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - 'council.md'
+      - 'council_runner.py'
+      - '.github/workflows/council.yml'
   workflow_dispatch:
 
 permissions:
