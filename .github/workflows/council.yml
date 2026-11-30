@@ -74,4 +74,5 @@ jobs:
             exit 0
           fi
           git commit -m "تحديث ردود المجلس من المزودين المجانيين [skip ci]"
+          git pull --rebase origin "${GITHUB_REF_NAME}"
           git push origin "HEAD:${GITHUB_REF_NAME}"
