@@ -9,7 +9,7 @@ PROMPT = "Reply with exactly: FREE_COUNCIL_MODEL_OK"
 MODELS = [
     "nvidia/nemotron-3-ultra-550b-a55b:free",
     "baidu/ernie-5.5-flash-preview:free",
-    "google/gemma-4-31b-it:free",
+    "particle-ai/particle-1:free",
 ]
 passed = 0
 
