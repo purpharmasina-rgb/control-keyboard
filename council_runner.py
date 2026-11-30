@@ -56,7 +56,7 @@ def ask_once(model_id, prompt):
     payload = {
         "model": model_id,
         "messages": [{"role": "user", "content": prompt}],
-        "max_tokens": 900,
+        "max_tokens": 1200,
         "temperature": 0.7,
     }
     response = SESSION.post(URL, headers=headers, json=payload, timeout=TIMEOUT)
