@@ -146,84 +146,41 @@ Let me draft:
 **الموديل المنفذ:** baidu/ernie-5.5-flash-preview:free
 
 ### 🧠 رؤية استراتيجية المنتج
-The user wants me to continue from where I was cut off. The last line was: "**الموديل المنفذ:** baidu/ernie-5.5-flash-preview:free"
 
-I need to complete the response as a Principal Engineer and Architecture Reviewer, in Egyptian Arabic, within 500-700 words, focused and rich, not repeating previous members, adding actionable decisions, risks, tradeoffs.
+**مراجعة Flint — خلاصة محررة للمخرجات**
 
-Let me finish the thought about the model choice and then wrap up with the remaining sections: MVP rescoping, metrics, risks, and final verdict.
+**الحكم:** الفكرة تستحق الاستمرار، لكن لا يصح إطلاقها كـ«كيبورد ذكي يفعل كل شيء» من أول نسخة. التميز الأقوى المقترح هو شريط نية سياقي مع وضع قيادة آمن، وليس مجرد شريط اقتراحات إضافي.
 
-Let me plan the final response:
+**قرارات هندسية حاسمة:**
 
-- Continue from "**الموديل المنفذ:** baidu/ernie-5.5-flash-preview:free" - I should probably comment on this choice too, or just continue the flow. Actually, I should probably critique or contextualize the model choice. But to stay coherent, I'll just continue the sentence flow.
+1. **افصل الذكاء عن عملية الكيبورد.** يجب أن تظل عملية `InputMethodService` خفيفة وسريعة، وألا تحمّل نموذجًا لغويًا كبيرًا في الذاكرة؛ لأن إعادة إنشاء العملية واستهلاك RAM قد يسببان بطئًا أو إغلاقًا قسريًا على الهواتف المتوسطة.
+2. **خدمة مستقلة للاستدلال المحلي.** إذا اختبرنا نموذجًا محليًا لاحقًا، شغّله عند الطلب في خدمة منفصلة، مع واجهة اتصال واضحة ومهلة زمنية. عند عدم جاهزيته يرجع الكيبورد فورًا إلى وظائفه الأساسية.
+3. **لا تستخدم StrongBox لتشغيل النماذج.** دوره حماية مفاتيح التشفير، وليس تنفيذ Whisper أو نماذج اللغة.
+4. **أجّل Smart Snip المعتمد على Accessibility Service.** صلاحيات قراءة الشاشة حساسة جدًا، وتحتاج تصميم خصوصية ومراجعة سياسات Google Play قبل التفكير في إطلاقها.
 
-Actually, let me just write the rest of the response naturally, finishing the MVP section, risks, and final verdict, keeping within 500-700 words total.
+**نطاق MVP المقترح:**
 
-Let me count roughly. The response should be 500-700 words. I should be concise.
+- كيبورد عربي/إنجليزي مستقر، مع RTL واختصارات أساسية.
+- شريط نية بخمس إجراءات محددة وواضحة: ترجمة، بحث، حفظ، تقويم، ومشاركة معلومة يختارها المستخدم.
+- وضع قيادة بواجهة كبيرة قليلة التشتيت؛ ابدأ بإدخال الصوت عبر واجهات Android المتاحة بدل تضمين نموذج صوتي ثقيل داخل الكيبورد.
+- لا تضمّن نموذج LLM محليًا ولا Smart Snip في الإصدار الأول. اختبر القيمة الأساسية أولًا، ثم قرر هل تحتاج معالجة سحابية اختيارية أم نموذجًا محليًا.
 
-Let me draft the conclusion:
+**مقاييس قبول قابلة للقياس:**
 
-- MVP rescoping: 6-8 weeks unrealistic. Real MVP: Driver Mode + 5 static intents only, no LM on device for MVP. Use cloud for LM in MVP? No - keep it simple. MVP: Driver Mode with static actions, no ML. Then iterate.
+- نجاح تنفيذ الإجراء الذي اختاره المستخدم، لا مجرد الضغط عليه.
+- خفض عدد اللمسات/الخطوات مقارنة بالطريقة المعتادة.
+- جلسات خالية من الأعطال تتجاوز 99%.
+- ظهور الكيبورد واستجابته دون تأخير ملحوظ على جهاز متوسط.
+- قياس الاستخدام الفعلي لكل إجراء، وحذف الوظائف التي لا يستخدمها الناس.
 
-- Metrics: Action Execution Rate, but also Task Completion Rate, DAU/MAU, Crash-free sessions. Also measure "typing reduction" via actual keystrokes.
+**المخاطر والمفاضلات:**
 
-- Risks: IME lifecycle, RAM, accessibility, security, Play Store policy, battery.
+- شريط النية وحده ليس ميزة تنافسية كافية؛ يجب إثبات أنه يقلل خطوات مهمة حقيقية مقارنةً بما يقدمه Gboard.
+- وضع القيادة قد يكون نقطة التميز، لكنه يحتاج اختبارات استخدام وسلامة صارمة، ولا ينبغي أن يشجع على التفاعل البصري أثناء القيادة.
+- الاعتماد على Accessibility أو صلاحيات واسعة يرفع مخاطر الخصوصية والقبول في المتجر.
+- لا تعتمد على ادعاءات مثل «ذكاء محلي بالكامل» إذا كانت بعض الوظائف تحتاج خادمًا خارجيًا.
 
-- Final decision: conditional go. Approve Intent Layer concept, but rewrite architecture:
-
-1. Keyboard process stays lean (<10MB, no LM).
-2. LM in separate Bound Service with AIDL.
-3. Static intent actions for MVP.
-4. Driver Mode voice via on-device Whisper tiny (or even cloud for MVP).
-5. Skip Smart Snip in MVP.
-
-- Verdict: The idea is good, the architecture has fatal flaws that need rewriting before build. The 6-8 week MVP is fiction.
-
-Let me write it in Egyptian Arabic, clear, focused, 500-700 words.
-
-I need to make sure I don't exceed 700 words. Let me write and then count.
-
-Draft:
-
----
-
-**الموديل المنفذ:** بص يبقى محلل، لكن قبل ما نختار الموديل لازم نعمل حساب صحي:
-
-- **Phi-3-mini (1.5GB)**: مقبول تقنيًا للـ 6GB RAM لكن مش للـ 4GB.
-- **Gemma 2B**: أحسن للأنجليزي، عربية ضعيفة.
-- **Whisper tiny**: دقة عربية قوية شوية ضعيفة، لكن للـ Driver Mode MVP ممكن نستخدمه على CPU بس.
-
-**القرار الحاسم اللي أقترحه:** نهدم المعمارية الحالية ونتبنى:
-
-1. **Keyboard process**: خالص من أي نماذج. حجم صفر. شريط static.
-2. **Intent Engine**: Bound Service منفصل، يستقبل Intent من Keyboard.
-3. **LM**: يشتغل في MVP من **Cloud** (GPT-4 mini / Claude) مش on-device، عشان نتحقق من المفهوم الأول قبل بنضغط على mid-range. On-device جاي بعد.
-
-ده بيوفر 6 أسابيع كتير من الاختبار.
-
-**MVP الجديد المقترح (3 أسابيع):**
-
-- كيبورد عربي/إنجليزي قياسي (M3, RTL).
-- شريط نية static بـ 5 أفعال: موقع، تقويم، ترجمة، بحث، حفظ.
-- Driver Mode: 5 أيقونات + voice input (Whisper tiny) + static actions.
-- **إلغاء Smart Snip من MVP.**
-
-**مقاييس نجاح MVP:**
-
-1. Action Execution Rate > 40% (من ضغطات المستخدمين).
-2. Task Completion Rate (هل المهمة اتنفذت فعليًا في التطبيقات التانية).
-3. Crash-free sessions > 99%.
-4. Cold start < 300ms.
-
-**مخاطر وافتراضات:**
-
-- **الافتراض الكبير:** إن شريط النية هيحل مشكلة الكتابة. الحقيقة إنها بتتعامل مع Intent وليس مع الكتابة. لو المستخدم بيكتب جملة عادية، الشريط بيفضل static. ده بيخلي الفكرة أصغر مما نعتقد.
-- **الأمان:** Deep Link بين التطبيقات (واتساب، تيك توك) لـ "إرسال مبلغ" = تحدي أمني كبير جدًا، وهيفشل في بيئة Play Store.
-- **الخصوصية:** Accessibility Service لـ Smart Snip = قتل فورًا من قبل Google Play.
-
-**القرار النهائي:**
-
-- **الفكرة:** قوية ومفيدة، لكن "Intent Bar" مش لاقية فريدة حقيقية مقارنة بـ Gboard اللي بيعمل predictive actions. التفريق الوحيد هو السياق الحسي (Driver Mode).
-- **المعمارية:** فيها أخطاء فادحة (StrongBox، IME lifecycle). لازم تصلح
+**القرار النهائي: GO مشروط.** ابدأ بنسخة صغيرة تركز على سرعة الكيبورد وشريط نية محدود ووضع قيادة آمن. لا تبدأ ببناء منصة وكلاء أو نموذج محلي ضخم قبل إثبات أن المستخدمين ينجزون مهامهم بلمسات أقل.
 
 **الموديل المنفذ:** recursive/flint-v1.0:free
 
