@@ -6,52 +6,43 @@ from pathlib import Path
 
 import requests
 
-API_KEY = os.environ.get("OPENROUTER_API_KEY", "").strip()
-URL = "https://openrouter.ai/api/v1/chat/completions"
 COUNCIL_FILE = Path("council.md")
 DONE_MARKER = "<!-- COUNCIL_DONE -->"
 PARTIAL_PREFIX = "<!-- COUNCIL_PARTIAL:"
-TIMEOUT = (10, 25)
+TIMEOUT = (10, 60)
 SESSION = requests.Session()
 
-# All model IDs are explicitly free OpenRouter endpoints.
+# One independently hosted model per role; all are intended for permanent $0 tiers.
 ROLES = [
     {
         "role": "المعماري الإبداعي وتجربة المستخدم",
-        "instruction": "اكتشف فرصة ابتكار كبيرة، وصغ تجربة استخدام مختلفة وقابلة للتطبيق.",
+        "instruction": "راجع واجهات التطبيق الرئيسية والكيبورد بصريًا ووظيفيًا. ركّز على سهولة الاستخدام العربي/الإنجليزي، ترتيب العناصر، كثافة الأزرار، التباعد، وإمكانية الاستخدام بيد واحدة.",
         "heading": "🎨 رؤية المعماري الإبداعي",
-        "models": [
-            "nvidia/nemotron-3-ultra-550b-a55b:free",
-            "nvidia/nemotron-3.5-lightning:free",
-            "nvidia/nemotron-3.5-super-vl:free",
-            "particle-ai/particle-1:free",
-            "openrouter/free",
-        ],
+        "provider": "Google Gemini API Free",
+        "model": "gemini-3.8-flash",
+        "key_env": "GEMINI_API_KEY",
+        "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
+        "kind": "gemini",
     },
     {
         "role": "كبير المهندسين ومراجع المعمارية",
-        "instruction": "حوّل الفكرة إلى بنية تقنية، وحدد المكونات والبيانات والخصوصية والمخاطر وخطة بناء واقعية.",
+        "instruction": "راجع الواجهات من منظور هندسي وعملي. حدّد التناقض بين التسميات والسلوك، ومشكلات تخطيط Android، حالات portrait/landscape والشاشات الصغيرة، وأي تغييرات واجهة قد تكسر وظائف الكيبورد.",
         "heading": "⚙️ الرؤية الهندسية",
-        "models": [
-            "nvidia/nemotron-3.5-lightning:free",
-            "baidu/ernie-5.5-flash-preview:free",
-            "recursive/flint-v1.0:free",
-            "particle-ai/particle-1:free",
-            "openrouter/free",
-        ],
+        "provider": "Groq Free",
+        "model": "openai/gpt-oss-120b",
+        "key_env": "GROQ_API_KEY",
+        "endpoint": "https://api.groq.com/openai/v1/chat/completions",
+        "kind": "openai",
     },
     {
         "role": "استراتيجي المنتج وناقد السيناريوهات",
-        "instruction": "اختبر الفكرة ضد الاستخدام الحقيقي والمنافسة والقيود، ثم اقترح خطة MVP ومقاييس نجاح.",
+        "instruction": "قيّم جودة المنتج وتجربة المستخدم اليومية. رتّب العيوب حسب أثرها، وافصل الضروري عن التحسين التجميلي، واقترح تصورًا متماسكًا لا يربك المستخدم.",
         "heading": "🧠 رؤية استراتيجية المنتج",
-        "models": [
-            "inclusionai/ling-3.2-flash:free",
-            "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
-            "particle-ai/particle-1:free",
-            "nvidia/nemotron-3.5-super-vl:free",
-            "recursive/flint-v1.0:free",
-            "openrouter/free",
-        ],
+        "provider": "SambaNova Cloud Free",
+        "model": "DeepSeek-V3.1",
+        "key_env": "SAMBANOVA_API_KEY",
+        "endpoint": "https://api.sambanova.ai/v1/chat/completions",
+        "kind": "openai",
     },
 ]
 
@@ -62,10 +53,9 @@ META_MARKERS = (
     "i should answer", "i need to", "we should", "let me", "chain of thought",
     "internal reasoning", "final only", "the user asked", "the user wants",
     "proceed:", "let's write", "lets write", "here is the plan",
-    "here's the plan", "write in arabic", "around 500 words",
-    "check word count", "سأقوم بكتابة", "سأكتب الإجابة",
-    "يجب أن أقدم", "دعني أصوغ", "أحتاج إلى كتابة", "الآن سأكتب",
-    "سأقوم بصياغة",
+    "here's the plan", "write in arabic", "check word count",
+    "سأقوم بكتابة", "سأكتب الإجابة", "يجب أن أقدم", "دعني أصوغ",
+    "أحتاج إلى كتابة", "الآن سأكتب", "سأقوم بصياغة",
 )
 
 
@@ -74,122 +64,116 @@ def fail(message):
     raise SystemExit(1)
 
 
-def extract_answer(result):
-    choices = result.get("choices")
-    if not isinstance(choices, list) or not choices:
+def extract_text(result, kind):
+    if kind == "gemini":
+        candidates = result.get("candidates") or []
+        if not candidates:
+            return ""
+        parts = ((candidates[0].get("content") or {}).get("parts") or [])
+        return "\n".join(p.get("text", "") for p in parts if isinstance(p, dict))
+    choices = result.get("choices") or []
+    if not choices:
         return ""
-    message = choices[0].get("message") or {}
-    content = message.get("content")
+    content = (choices[0].get("message") or {}).get("content")
     if isinstance(content, list):
         content = "\n".join(
-            part.get("text", "") for part in content if isinstance(part, dict)
+            p.get("text", "") for p in content if isinstance(p, dict)
         )
-    if not isinstance(content, str) or not content.strip():
+    return content if isinstance(content, str) else ""
+
+
+def validate_answer(answer):
+    answer = answer.strip()
+    if not answer:
         return ""
-    answer = content.strip()
-    if answer.endswith("**") and answer.count("**") % 2 == 1:
-        answer = answer[:-2].rstrip()
     lowered = answer.lower()
     if any(marker in lowered for marker in META_MARKERS):
         return ""
     arabic_chars = len(re.findall(r"[\u0600-\u06FF]", answer))
     if arabic_chars < 40 or len(answer) < 120:
         return ""
+    if len(answer.split()) < 80:
+        return ""
     return answer
 
 
-def ask_once(model_id, prompt):
-    headers = {
-        "Authorization": f"Bearer {API_KEY}",
-        "Content-Type": "application/json",
-        "HTTP-Referer": "https://github.com/purpharmasina-rgb/control-keyboard",
-        "X-Title": "PurePharma AI Council - Free Models",
-    }
-    payload = {
-        "model": model_id,
-        "messages": [
-            {
-                "role": "system",
-                "content": (
-                    "أنت عضو متخصص في مجلس ابتكار. اكتب الرأي النهائي بالعربية فقط. "
-                    "لا تكتب خطة صياغة أو ملاحظات تحضيرية أو تعليمات للمحرر. "
-                    "لا تعرض التفكير الداخلي. ابدأ مباشرة بالرأي والتحليل والقرارات."
-                ),
+def request_model(config, prompt):
+    api_key = os.environ[config["key_env"]].strip()
+    if config["kind"] == "gemini":
+        headers = {
+            "x-goog-api-key": api_key,
+            "Content-Type": "application/json",
+        }
+        payload = {
+            "systemInstruction": {
+                "parts": [{
+                    "text": (
+                        "أنت عضو متخصص في مجلس مراجعة منتج برمجي. اكتب رأيك النهائي بالعربية. "
+                        "لا تعرض التفكير الداخلي أو ملاحظات تحضيرية. ابدأ مباشرة بالتحليل."
+                    )
+                }]
             },
-            {"role": "user", "content": prompt},
-        ],
-        "max_tokens": 1400,
-        "temperature": 0.3,
-    }
-    if model_id == "inclusionai/ling-3.2-flash:free":
-        payload["reasoning"] = {"enabled": False}
-    if model_id.startswith("nvidia/nemotron"):
-        # Reserve the output budget for the user-facing answer, not hidden thinking.
-        payload["reasoning"] = {"enabled": False}
-        payload["chat_template_kwargs"] = {"enable_thinking": False}
-    # Continue using the same OpenAI-compatible request shape.
-    response = SESSION.post(URL, headers=headers, json=payload, timeout=TIMEOUT)
-    if not response.ok:
-        return "", "", f"HTTP {response.status_code}: {response.text[:260]}"
-    try:
-        result = response.json()
-    except ValueError:
-        return "", "", "Invalid JSON response"
-    served_model = str(result.get("model") or model_id)
-    choices = result.get("choices") or []
-    if choices and choices[0].get("finish_reason") == "length":
-        return "", served_model, "Output truncated at max_tokens; retrying another free endpoint"
-    answer = extract_answer(result)
-    if not answer:
-        choice = (result.get("choices") or [{}])[0]
-        message = choice.get("message") or {}
-        content = message.get("content") or ""
-        if isinstance(content, list):
-            content = " ".join(p.get("text", "") for p in content if isinstance(p, dict))
-        sample = str(content)[:90].replace("\n", " ")
-        return "", served_model, f"Rejected output quality; sample={sample!r}"
-    return answer, served_model, ""
+            "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+            "generationConfig": {"temperature": 0.3, "maxOutputTokens": 1800},
+        }
+    else:
+        headers = {
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        }
+        payload = {
+            "model": config["model"],
+            "messages": [
+                {
+                    "role": "system",
+                    "content": (
+                        "أنت عضو متخصص في مجلس مراجعة منتج برمجي. اكتب رأيك النهائي بالعربية. "
+                        "لا تعرض التفكير الداخلي أو ملاحظات تحضيرية. ابدأ مباشرة بالتحليل."
+                    ),
+                },
+                {"role": "user", "content": prompt},
+            ],
+            "max_tokens": 1800,
+            "temperature": 0.3,
+        }
+        if config["provider"] == "Groq Free":
+            payload["reasoning_effort"] = "low"
 
-
-def ask_role(config, context, used_models):
-    prompt = f"""دورك: {config['role']}
-مهمتك: {config['instruction']}
-
-قدّم رأيًا مستقلًا نهائيًا بالعربية الواضحة في 180 إلى 250 كلمة.
-حلل الفكرة، وأضف قرارات عملية ومخاطر ومفاضلات قابلة للتنفيذ.
-لا تكرر الأعضاء السابقين. لا تكتب ملاحظات عن كيفية إعداد الإجابة أو صياغتها.
-
-سياق الجلسة:
-{context[-7000:]}
-"""
-    errors = []
-    for model_id in config["models"]:
-        if model_id != "openrouter/free" and model_id in used_models:
-            continue
-        for attempt in range(2):
-            try:
-                answer, served_model, error = ask_once(model_id, prompt)
-            except requests.Timeout:
-                answer, served_model, error = "", model_id, "Request timeout"
-            except requests.RequestException as exc:
-                answer, served_model, error = "", model_id, str(exc)[:180]
-            if answer and served_model not in used_models:
-                print(f"PASS | {config['role']} | {served_model}", flush=True)
-                return answer, served_model, ""
-            if answer and served_model in used_models:
-                error = f"Duplicate served model rejected: {served_model}"
-            errors.append(f"{model_id}: {error}")
-            if "429" in error and attempt == 0:
-                time.sleep(3)
+    last_error = ""
+    for attempt in range(2):
+        try:
+            response = SESSION.post(
+                config["endpoint"], headers=headers, json=payload, timeout=TIMEOUT
+            )
+            if response.status_code == 429 and attempt == 0:
+                last_error = "HTTP 429 rate limit"
+                time.sleep(8)
                 continue
-            break
-    return "", "", " | ".join(errors[-6:])
+            if not response.ok:
+                return "", f"HTTP {response.status_code}: {response.text[:240]}"
+            try:
+                data = response.json()
+            except ValueError:
+                return "", "Invalid JSON response"
+            answer = validate_answer(extract_text(data, config["kind"]))
+            if not answer:
+                return "", "Rejected response: empty or failed Arabic quality checks"
+            return answer, ""
+        except requests.Timeout:
+            last_error = "Request timeout"
+        except requests.RequestException as exc:
+            last_error = f"{type(exc).__name__}: {str(exc)[:160]}"
+        if attempt == 0:
+            time.sleep(2)
+    return "", last_error or "Provider request failed"
 
 
-if not API_KEY:
-    fail("OPENROUTER_API_KEY is missing.")
 if not COUNCIL_FILE.is_file():
     fail("council.md was not found.")
+
+missing = [r["key_env"] for r in ROLES if not os.environ.get(r["key_env"], "").strip()]
+if missing:
+    fail("Missing GitHub Actions secrets: " + ", ".join(missing))
 
 current = COUNCIL_FILE.read_text(encoding="utf-8")
 base = current.split("### 🎨 رؤية المعماري الإبداعي", 1)[0]
@@ -200,28 +184,48 @@ if not base:
 transcript = base
 successes = []
 failures = []
-used_models = set()
 
 for config in ROLES:
-    answer, served_model, error = ask_role(config, transcript, used_models)
+    prompt = f"""دورك: {config['role']}
+مهمتك: {config['instruction']}
+
+قدّم رأيًا مستقلًا بالعربية الواضحة في 180 إلى 250 كلمة.
+افصل الحقائق المؤكدة عن الاستنتاجات. اذكر مواضع محددة أو عناصر واجهة واضحة،
+وصنّف الملاحظات إلى: خطأ وظيفي / تسمية أو معلومة مضللة / UX وتصميم / تجميل.
+حدّد الأولوية P0/P1/P2، واقترح حلولًا عملية. لا تفترض أنك اختبرت التطبيق على هاتف حقيقي.
+لا تكرر رأي الأعضاء السابقين.
+
+سياق الجلسة:
+{transcript[-9000:]}
+"""
+    answer, error = request_model(config, prompt)
     if answer:
-        used_models.add(served_model)
         transcript += (
             f"\n\n### {config['heading']}\n{answer}"
-            f"\n\n**الموديل المنفذ فعليًا:** {served_model}"
+            f"\n\n**المزود والموديل المنفذان فعليًا:** "
+            f"{config['provider']} / {config['model']}"
         )
-        successes.append((config["role"], served_model))
+        successes.append(config["role"])
+        print(f"PASS | {config['role']} | {config['provider']} | {config['model']}", flush=True)
     else:
         transcript += (
             f"\n\n### {config['heading']}\n"
-            "لم يجتز أي موديل مجاني لهذا الدور فحص جودة الإجابة؛ لم نعتمد ردًا غير صالح.\n"
+            "لم يجتز رد هذا العضو فحص الجودة؛ لم نعتمد ردًا غير صالح.\n"
+            f"**المزود/الموديل:** {config['provider']} / {config['model']}\n"
             f"**تفاصيل الفشل:** {error}"
         )
         failures.append(config["role"])
+        print(f"FAIL | {config['role']} | {error}", flush=True)
 
 if len(successes) == len(ROLES):
+    transcript += f"\n\n## خلاصة المجلس\n"
+    transcript += (
+        "اكتملت الردود الثلاثة من ثلاثة مزودين وموديلات مختلفة. "
+        "هذه الردود مراجعات مستقلة؛ لا يُعد أي اقتراح قرارًا تنفيذيًا "
+        "إلا بعد توثيق نقاط الاتفاق والاختلاف والقرار المشترك."
+    )
     transcript += f"\n\n{DONE_MARKER}"
-    print("COUNCIL_COMPLETE: 3/3 distinct free-model responses passed quality checks.", flush=True)
+    print("COUNCIL_COMPLETE: 3/3 distinct providers/models passed quality checks.", flush=True)
 else:
     transcript += f"\n\n{PARTIAL_PREFIX} {len(successes)}/3 -->"
     print(
@@ -233,4 +237,3 @@ else:
 COUNCIL_FILE.write_text(transcript + "\n", encoding="utf-8")
 if failures:
     raise SystemExit(1)
-
