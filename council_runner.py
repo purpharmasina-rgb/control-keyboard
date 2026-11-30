@@ -3,6 +3,13 @@ import requests
 
 API_KEY = os.environ.get("OPENROUTER_API_KEY")
 URL = "https://openrouter.ai/api/v1/chat/completions"
+not API_KEY:
+print("Error: API Key not found.")
+exit(1)
+
+
+
+
 
 with open("council.md", "r", encoding="utf-8") as f:
     current_content = f.read()
