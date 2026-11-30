@@ -106,9 +106,9 @@ def validate_answer(answer):
     if any(marker in lowered for marker in META_MARKERS):
         return ""
     arabic_chars = len(re.findall(r"[\u0600-\u06FF]", answer))
-    if arabic_chars < 40 or len(answer) < 120:
+    if arabic_chars < 25 or len(answer) < 90:
         return ""
-    if len(answer.split()) < 80:
+    if len(answer.split()) < 35:
         return ""
     return answer
 
@@ -196,7 +196,22 @@ def request_model(config, prompt):
                 return "", "Invalid JSON response"
             answer = validate_answer(extract_text(data, config["kind"]))
             if not answer:
-                return "", "Rejected response: empty or failed Arabic quality checks"
+                raw = extract_text(data, config["kind"])
+                arabic_count = len(re.findall(r"[\\u0600-\\u06FF]", raw))
+                word_count = len(raw.split())
+                last_error = (
+                    f"Arabic quality retry: chars={len(raw)}, "
+                    f"Arabic={arabic_count}, words={word_count}"
+                )
+                if attempt < 2:
+                    prompt += (
+                        "\\n\\nأعد صياغة الإجابة الآن بالعربية فقط، "
+                        "في 100-150 كلمة مفيدة ومباشرة. ابدأ بالنتيجة، "
+                        "ولا تكتب أي تمهيد أو تفكير داخلي."
+                    )
+                    time.sleep(2)
+                    continue
+                return "", last_error
             return answer, ""
         except requests.Timeout:
             last_error = "Request timeout"
@@ -232,7 +247,7 @@ for config in ROLES:
     prompt = f"""دورك: {config['role']}
 مهمتك: {config['instruction']}
 
-قدّم رأيًا مستقلًا بالعربية الواضحة في 180 إلى 250 كلمة.
+قدّم رأيًا مستقلًا بالعربية الواضحة في 100 إلى 150 كلمة.
 افصل الحقائق المؤكدة عن الاستنتاجات. اذكر مواضع محددة أو عناصر واجهة واضحة،
 وصنّف الملاحظات إلى: خطأ وظيفي / تسمية أو معلومة مضللة / UX وتصميم / تجميل.
 حدّد الأولوية P0/P1/P2، واقترح حلولًا عملية. لا تفترض أنك اختبرت التطبيق على هاتف حقيقي.
