@@ -121,6 +121,10 @@ def ask_once(model_id, prompt):
     }
     if model_id == "inclusionai/ling-3.2-flash:free":
         payload["reasoning"] = {"enabled": False}
+    if model_id.startswith("nvidia/nemotron-3.5") or model_id.startswith("nvidia/nemotron-3-nano"):
+        # Reserve the output budget for the user-facing answer, not hidden thinking.
+        payload["reasoning"] = {"enabled": False}
+        payload["chat_template_kwargs"] = {"enable_thinking": False}
     # Continue using the same OpenAI-compatible request shape.
     response = SESSION.post(URL, headers=headers, json=payload, timeout=TIMEOUT)
     if not response.ok:
