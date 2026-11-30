@@ -12,16 +12,16 @@ PARTIAL_PREFIX = "<!-- COUNCIL_PARTIAL:"
 TIMEOUT = (10, 90)
 SESSION = requests.Session()
 
-# One independently hosted model per role; all are intended for permanent $0 tiers.
+# Three independently prompted models; two providers currently have confirmed free access.
 ROLES = [
     {
         "role": "المعماري الإبداعي وتجربة المستخدم",
         "instruction": "راجع واجهات التطبيق الرئيسية والكيبورد بصريًا ووظيفيًا. ركّز على سهولة الاستخدام العربي/الإنجليزي، ترتيب العناصر، كثافة الأزرار، التباعد، وإمكانية الاستخدام بيد واحدة.",
         "heading": "🎨 رؤية المعماري الإبداعي",
         "provider": "Google Gemini API Free",
-        "model": "gemini-3.8-flash",
+        "model": "gemini-3.6-flash",
         "key_env": "GEMINI_API_KEY",
-        "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
+        "endpoint": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent",
         "kind": "gemini",
     },
     {
@@ -39,11 +39,12 @@ ROLES = [
         "role": "استراتيجي المنتج وناقد السيناريوهات",
         "instruction": "قيّم جودة المنتج وتجربة المستخدم اليومية. رتّب العيوب حسب أثرها، وافصل الضروري عن التحسين التجميلي، واقترح تصورًا متماسكًا لا يربك المستخدم.",
         "heading": "🧠 رؤية استراتيجية المنتج",
-        "provider": "SambaNova Cloud Free",
-        "model": "gpt-oss-120b",
-        "key_env": "SAMBANOVA_API_KEY",
-        "endpoint": "https://api.sambanova.ai/v1/chat/completions",
-        "kind": "openai",
+        "provider": "Cloudflare Workers AI Free",
+        "model": "@cf/openai/gpt-oss-120b",
+        "key_env": "CLOUDFLARE_API_TOKEN",
+        "account_env": "CLOUDFLARE_ACCOUNT_ID",
+        "endpoint": "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/@cf/openai/gpt-oss-120b",
+        "kind": "cloudflare",
     },
 ]
 
@@ -262,7 +263,7 @@ for config in ROLES:
 if len(successes) == len(ROLES):
     transcript += f"\n\n## خلاصة المجلس\n"
     transcript += (
-        "اكتملت الردود الثلاثة من ثلاثة مزودين وموديلات مختلفة. "
+        "اكتملت الردود الثلاثة من ثلاثة موديلات مختلفة عبر مزودين اثنين (Google وCloudflare). "
         "هذه الردود مراجعات مستقلة؛ لا يُعد أي اقتراح قرارًا تنفيذيًا "
         "إلا بعد توثيق نقاط الاتفاق والاختلاف والقرار المشترك."
     )
