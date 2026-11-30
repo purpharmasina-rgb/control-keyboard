@@ -19,16 +19,18 @@
 - لا تقترح إزالة وظائف أو تغيير سلوك أساسي دون توضيح أثره.
 
 ## شرط اكتمال المجلس
-يلزم ثلاثة ردود فعلية من ثلاثة مزودين وموديلات مختلفة، مع تسجيل المزود والموديل اللذين قدّما كل رد. أي جلسة أقل من 3/3 غير مكتملة ولا يوجد اتفاق للمجلس.
+يلزم ثلاثة ردود فعلية من ثلاثة موديلات مختلفة، مع تسجيل المزود والموديل اللذين قدّما كل رد. حاليًا الموديلات المتاحة للاختبار المجاني هي Gemini 3.6 Flash وCloudflare GLM 4.7 Flash وCloudflare GPT-OSS 120B؛ أي جلسة أقل من 3/3 غير مكتملة ولا يوجد اتفاق للمجلس. هذا التشكيل يستخدم مزودين اثنين (Google وCloudflare)، وليس ثلاثة مزودين مستقلين.
 
 بعد الردود الثلاثة، اكتبوا خلاصة بالاتفاق والاختلاف وقرارًا مشتركًا. لا تعتمدوا رأيًا منفردًا ولا تنفذوا أي تعديل قبل مراجعة المستخدم لنتيجة المجلس.
 
 ## إعداد المزودين المجانيين
 تُستخدم واجهات API مباشرة، من دون OpenRouter أو أي وسيط مدفوع:
-- Google AI Studio: `GEMINI_API_KEY` — `gemini-3.8-flash`
-- Cloudflare Workers AI: `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` — `@cf/zai-org/glm-4.7-flash`
-- SambaNova Cloud: `SAMBANOVA_API_KEY` — `DeepSeek-V3.1`
+- Google AI Studio: `GEMINI_API_KEY` — `gemini-3.6-flash`
+- Cloudflare Workers AI: `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` — `@cf/zai-org/glm-4.7-flash` و`@cf/openai/gpt-oss-120b`
 
 أضف مفاتيح المزودين في GitHub: Settings → Secrets and variables → Actions، بالأسماء المكتوبة أعلاه. لمزود Cloudflare أنشئ Workers AI API Token بصلاحيات Workers AI Read وWorkers AI Edit، وأضف Account ID أيضًا. استخدم فقط الخطط المجانية، ولا تضف وسيلة دفع أو ترقية. إذا لم يتوفر نموذج/حد مجاني في حساب المزود، أوقفه ولا تسمح بإنفاق مدفوع.
 
 **تنبيه خصوصية:** Google توضح أن محتوى طلبات المستوى المجاني قد يُستخدم لتحسين منتجاتها؛ لا ترسلوا أسرارًا أو مفاتيح أو بيانات شخصية في طلبات المجلس.
+
+
+<!-- council configuration refreshed -->
