@@ -43,6 +43,7 @@ def ask_model(model_id, role_name, role_instruction, context):
     payload = {
         "model": model_id,
         "messages": [{"role": "user", "content": prompt}],
+        "max_tokens": 1200,
     }
 
     try:
@@ -85,31 +86,42 @@ def ask_model(model_id, role_name, role_instruction, context):
 
 models = [
     (
-        "google/gemini-2.5-flash",
-        "Gemini (معماري التصميم والتجربة)",
+        "nvidia/nemotron-3-ultra-550b-a55b:free",
+        "Nemotron (معماري التصميم والتجربة)",
         "ركز على تجربة المستخدم، البساطة، والابتكار البصري والعملي.",
-        "🎨 رؤية Gemini",
+        "🎨 رؤية Nemotron",
     ),
     (
-        "anthropic/claude-3.5-sonnet",
-        "Claude (كبير المهندسين)",
-        "افحص البنية الهندسية، اكتشف الثغرات، وناقش رؤية Gemini بموضوعية.",
-        "⚙️ رؤية Claude",
+        "baidu/ernie-5.5-flash-preview:free",
+        "ERNIE (كبير المهندسين)",
+        "افحص البنية الهندسية، اكتشف الثغرات، وناقش الرؤية السابقة بموضوعية.",
+        "⚙️ رؤية ERNIE",
     ),
     (
-        "openai/gpt-4o",
-        "ChatGPT (مهندس السيناريوهات غير المتوقعة)",
+        "google/gemma-4-31b-it:free",
+        "Gemma (مهندس السيناريوهات غير المتوقعة)",
         "اجمع بين الرؤى السابقة، أضف زاوية إبداعية غير متوقعة، وضع خطة تنفيذ.",
-        "🧠 رؤية ChatGPT",
+        "🧠 رؤية Gemma",
     ),
 ]
 
 updated_content = current_content.rstrip()
+success_count = 0
 for model_id, role_name, instruction, heading in models:
     reply = ask_model(model_id, role_name, instruction, updated_content)
-    updated_content += f"\n\n### {heading}:\n{reply}"
-    print(f"تمت معالجة {model_id}.")
+    updated_content += f"\\n\\n### {heading}:\\n{reply}"
+    if not reply.startswith("⚠️"):
+        success_count += 1
+        print(f"نجح {model_id}.")
+    else:
+        print(f"تعذر {model_id}: {reply[:300]}")
 
-updated_content += f"\n\n{DONE_MARKER}\n"
-COUNCIL_FILE.write_text(updated_content, encoding="utf-8")
-print("اكتملت جلسة المجلس وحُفظت الردود في council.md.")
+if success_count == len(models):
+    updated_content += f"\\n\\n{DONE_MARKER}"
+else:
+    updated_content += f"\\n\\n<!-- COUNCIL_PARTIAL: {success_count}/{len(models)} -->"
+
+COUNCIL_FILE.write_text(updated_content + "\\n", encoding="utf-8")
+print(f"اكتملت المحاولة: {success_count}/{len(models)} موديلات نجحت.")
+if success_count != len(models):
+    raise SystemExit(1)
