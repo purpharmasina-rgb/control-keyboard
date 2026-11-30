@@ -33,101 +33,15 @@
 لا تغيّروا ملفات التطبيق أو تنشئوا APK في هذه الجلسة. المطلوب تقرير المجلس فقط. لا تعتمدوا Build 8 نهائيًا قبل مراجعة النتائج وتنفيذ ما يتفق عليه المجلس.
 
 ### 🎨 رؤية المعماري الإبداعي
-**الرأي النهائي — المعماري الإبداعي وتجربة المستخدم**
-
-**الحقائق المؤكدة من الكود:**
-- `ControlKeyboardService.kt`: `isClipboardChipAllowed()` يمنع عرض شريحة الحافظة فقط عند تحقق شروط صارمة: حقل `TYPE_TEXT_VARIATION_PASSWORD`، راية `NO_SUGGESTIONS`، `IME_FLAG_NO_PERSONALIZED_LEARNING`، أو انتماء الحزمة لقائمة `SensitiveAppPolicy` الصريحة. المسار لا يفحص `ClipDescription.EXTRA_IS_SENSITIVE`، ولا يميز بين "قراءة الحافظة للعرض" و"اللصق الفعلي بعد ضغط المستخدم".
-- `SensitiveAppPolicy.kt`: القائمة الصريحة تضم 9 حزم مالية/مصادقة، والمطابقة الرمزية (tokens) تغطي `password`، `bitwarden`، `authenticator`، `vault`، `wallet`، `bank` — مطابقة جزئية على اسم الحزمة دون تحقق من التوقيع أو سياق الحقل.
-- `MainActivity.kt`: نص الخصوصية يشير إلى "عدم قراءة الحافظة في التطبيقات الحساسة"، بينما الكود يقرأ الحافظة لعرض المعاينة ثم يخفي الشريحة فقط؛ لا يوجد إفصاح عن توقيت القراءة ولا عن `EXTRA_IS_SENSITIVE`.
-
-**التحليل:**
-الحماية الحالية **تمنع المعاينة البصرية** في سياقات حساسة، لكنها **لا تمنع اللصق اليدوي** (Long-press → Paste) لأن `InputConnection.commitText` لا يمر عبر `isClipboardChipAllowed()`. هذا توازن صحيح وظيفيًا، لكن تجربة المستخدم تعاني من:
-1. **اختفاء صامت للشريحة** في حقول البريد/الروابط/العناوين عند تفعيل `NO_SUGGESTIONS` — المستخدم لا يفهم لماذا الحافظة "فارغة" بينما تحتوي نصًا.
-2. **False positives واسعة**: أي حزمة تحتوي `wallet` أو `bank` في اسمها (مثل `com.my.wallet.app` أو `com.company.bank.internal`) تُحجب شريحتها حتى لو الحقل غير حساس.
-3. **غياب مؤشر سياقي**: لا يوجد توست/أيقونة تشرح سبب الإخفاء، مما يخلق ارتباكًا ويوحي بخلل في اللوحة.
-
-**القرارات العملية والمفاضلات:**
-- **إصلاح أولوية عالية (P0)**: إضافة `ClipDescription.EXTRA_IS_SENSITIVE` فحص في `isClipboardChipAllowed()` — يحترم نية التطبيق المصدر دون توسيع قائمة الحزم.
-- **إصلاح أولوية عالية (P0)**: استبدال المطابقة الرمزية الجزئية بمطابقة دقيقة للحزم الحساسة + قائمة `allowlist` للاستثناءات (مثل `com.example.wallet.ui` غير المالي).
-- **تحسين تجربة (P1)**: عند إخفاء الشريحة لسبب حساسية، عرض توست خفيف "المحتوى مخفي للحماية" مع أيقونة قفل في شريط الاقتراحات — يبقي اللصق اليدوي متاحًا ويوضح السبب.
-- **مخاطرة مقبولة**: عدم منع اللصق اليدوي في الحقول الحساسة — قرار واعٍ لتجنب كسر سير العمل، مع توثيقه في سياسة الخصوصية.
-
-**القرار: صالح للاختبار الداخلي فقط.**
-**الأسباب:** المنطق الوظيفي سليم (اللصق يعمل، المعاينة محمية)، لكن تجربة المستخدم غير مكتملة (اختفاء صامت، False positives، خصوصية غير مطابقة للسلوك). لا يُنصح بالإطلاق على Play Store قبل تنفيذ P0/P1 وتحديث نص الخصوصية ليطابق توقيت القراءة الفعلي.
-
-**الموديل المنفذ فعليًا:** nvidia/nemotron-3-ultra-550b-a55b:free
+لم يجتز أي موديل مجاني لهذا الدور فحص جودة الإجابة؛ لم نعتمد ردًا غير صالح.
+**تفاصيل الفشل:** nvidia/nemotron-3.5-super-vl:free: HTTP 429: {"error":{"message":"Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day: https://openrouter.ai/settings/credits?utm_source=api&utm_campaign=free_daily_limit","code":429,"metadata":{"headers":{"X-RateLimit-Limit" | nvidia/nemotron-3.5-super-vl:free: HTTP 429: {"error":{"message":"Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day: https://openrouter.ai/settings/credits?utm_source=api&utm_campaign=free_daily_limit","code":429,"metadata":{"headers":{"X-RateLimit-Limit" | particle-ai/particle-1:free: HTTP 429: {"error":{"message":"Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day: https://openrouter.ai/settings/credits?utm_source=api&utm_campaign=free_daily_limit","code":429,"metadata":{"headers":{"X-RateLimit-Limit" | particle-ai/particle-1:free: HTTP 429: {"error":{"message":"Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day: https://openrouter.ai/settings/credits?utm_source=api&utm_campaign=free_daily_limit","code":429,"metadata":{"headers":{"X-RateLimit-Limit" | openrouter/free: HTTP 429: {"error":{"message":"Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day: https://openrouter.ai/settings/credits?utm_source=api&utm_campaign=free_daily_limit","code":429,"metadata":{"headers":{"X-RateLimit-Limit" | openrouter/free: HTTP 429: {"error":{"message":"Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day: https://openrouter.ai/settings/credits?utm_source=api&utm_campaign=free_daily_limit","code":429,"metadata":{"headers":{"X-RateLimit-Limit"
 
 ### ⚙️ الرؤية الهندسية
-**الرأي النهائي — كبير المهندسين ومراجع الأمان**
-
-**الحقائق المؤكدة من الكود:**
-- `ControlKeyboardService.kt`: `isSensitiveApp()` يستدعي `SensitiveAppPolicy`، و `isPersonalizedInputAllowed()` يفحص حقول `TYPE_TEXT_VARIATION_PASSWORD` والبريد والروابط والعناوين، بالإضافة إلى رايات `NO_SUGGESTIONS` و `IME_FLAG_NO_PERSONALIZED_LEARNING`. `isClipboardChipAllowed()` يفحص نفس الشروط، لكنه **لا يفحص `ClipDescription.EXTRA_IS_SENSITIVE`**، ولا يميز بين "قراءة الحافظة للعرض" و"اللصق الفعلي بعد ضغط المستخدم".
-- `SensitiveAppPolicy.kt`: قائمة حزم حساسة صريحة (9 حزم) مع مطابقة رمزية (tokens) لـ `password`، `bitwarden`، `authenticator`، `vault`، `wallet`، `bank`. المطابقة تعتمد على اسم الحزمة فقط دون تحقق من التوقيع أو سياق الحقل، مما ينتج عنه **False positives واسعة** لأي حزمة تحتوي هذه السلاسل (مثل `com.my.wallet.app`).
-- `SensitiveAppPolicyTest.kt`: تغطي الاختبارات عددًا محدودًا من أسماء الحزم، ولا تختبر سلوك خدمة لوحة المفاتيح على جهاز حقيقي، ولا يجب الاعتماد عليها كاختبار قبول نهائي.
-
-**التحليل:**
-النسخة الحالية تعاني من ثغرات منطقية في مطابقة الحزم (اسم الحزمة فقط)، ومسارات كود الخدمة لا تفحص علم `EXTRA_IS_SENSITIVE` الذي يوفره التطبيق المصدر، مما قد يسمح بقراءة محتويات الحافظة في سياقات لا ي meant لها الكود. اختبارات الوحدة غير كافية لتغطية السلوك الفعلي على الجهاز.
-
-**القرارات العملية والمفاضلات:**
-- **ثغرة P0**: `isClipboardChipAllowed()` يجب أن تفحص `ClipDescription.EXTRA_IS_SENSITIVE` قبل إخفاء الشريحة، لضمان احترام نية التطبيق المصدر.
-- **ثغرة P0**: `SensitiveAppPolicy` يجب أن تضيف تحقق من التوقيع (Signature Verification) للحزم الحساسة، أو توسع القائمة لتغطي الحزم المعروفة رسميًا فقط، وتزيل المطابقة الرمزية الجزئية التي تسبب False positives.
-- **تحسين P1**: إضافة `isPersonalizedInputAllowed()` فحص لحقل `EXTRA_IS_SENSITIVE` لضبط التعلم التكيفي بناءً على مصدر الحافظة.
-- **مخاطر**: False positives في `isSensitiveApp()` قد تحجب شريحة الحافظة عن تطبيقات غير مالية، وتجربة المستخدم تعاني من اختفاء صامت دون تفسير.
-
-**القرار: غير جاهز للنشر (Needs Fix Before Release).**
-**الأسباب:** ثغرات منطقية في مطابقة الحزم، ومسارات كود الخدمة لا تفحص `EXTRA_IS_SENSITIVE`، واختبارات الوحدة غير كافية. النسخة لا تفي بمعايير الأمان والخصوصية للإطلاق.
-
-**الموديل المنفذ فعليًا:** nvidia/nemotron-3-ultra-550b-a55b:free
-
-**الموديل المنفذ فعليًا:** nvidia/nemotron-3.5-lightning:free
+لم يجتز أي موديل مجاني لهذا الدور فحص جودة الإجابة؛ لم نعتمد ردًا غير صالح.
+**تفاصيل الفشل:** recursive/flint-v1.0:free: HTTP 429: {"error":{"message":"Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day: https://openrouter.ai/settings/credits?utm_source=api&utm_campaign=free_daily_limit","code":429,"metadata":{"headers":{"X-RateLimit-Limit" | recursive/flint-v1.0:free: HTTP 429: {"error":{"message":"Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day: https://openrouter.ai/settings/credits?utm_source=api&utm_campaign=free_daily_limit","code":429,"metadata":{"headers":{"X-RateLimit-Limit" | particle-ai/particle-1:free: HTTP 429: {"error":{"message":"Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day: https://openrouter.ai/settings/credits?utm_source=api&utm_campaign=free_daily_limit","code":429,"metadata":{"headers":{"X-RateLimit-Limit" | particle-ai/particle-1:free: HTTP 429: {"error":{"message":"Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day: https://openrouter.ai/settings/credits?utm_source=api&utm_campaign=free_daily_limit","code":429,"metadata":{"headers":{"X-RateLimit-Limit" | openrouter/free: HTTP 429: {"error":{"message":"Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day: https://openrouter.ai/settings/credits?utm_source=api&utm_campaign=free_daily_limit","code":429,"metadata":{"headers":{"X-RateLimit-Limit" | openrouter/free: HTTP 429: {"error":{"message":"Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day: https://openrouter.ai/settings/credits?utm_source=api&utm_campaign=free_daily_limit","code":429,"metadata":{"headers":{"X-RateLimit-Limit"
 
 ### 🧠 رؤية استراتيجية المنتج
-الرأي النهائي — استراتيجي المنتج وناقد السيناريوهات
+لم يجتز أي موديل مجاني لهذا الدور فحص جودة الإجابة؛ لم نعتمد ردًا غير صالح.
+**تفاصيل الفشل:** nvidia/nemotron-3.5-super-vl:free: HTTP 429: {"error":{"message":"Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day: https://openrouter.ai/settings/credits?utm_source=api&utm_campaign=free_daily_limit","code":429,"metadata":{"headers":{"X-RateLimit-Limit" | nvidia/nemotron-3.5-super-vl:free: HTTP 429: {"error":{"message":"Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day: https://openrouter.ai/settings/credits?utm_source=api&utm_campaign=free_daily_limit","code":429,"metadata":{"headers":{"X-RateLimit-Limit" | recursive/flint-v1.0:free: HTTP 429: {"error":{"message":"Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day: https://openrouter.ai/settings/credits?utm_source=api&utm_campaign=free_daily_limit","code":429,"metadata":{"headers":{"X-RateLimit-Limit" | recursive/flint-v1.0:free: HTTP 429: {"error":{"message":"Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day: https://openrouter.ai/settings/credits?utm_source=api&utm_campaign=free_daily_limit","code":429,"metadata":{"headers":{"X-RateLimit-Limit" | openrouter/free: HTTP 429: {"error":{"message":"Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day: https://openrouter.ai/settings/credits?utm_source=api&utm_campaign=free_daily_limit","code":429,"metadata":{"headers":{"X-RateLimit-Limit" | openrouter/free: HTTP 429: {"error":{"message":"Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day: https://openrouter.ai/settings/credits?utm_source=api&utm_campaign=free_daily_limit","code":429,"metadata":{"headers":{"X-RateLimit-Limit"
 
-**الحقائق المؤكدة من الكود:**
-- `ControlKeyboardService.kt`: `isClipboardChipAllowed()` تعتمد على شروط صارمة (حقل `TYPE_TEXT_VARIATION_PASSWORD`، راية `NO_SUGGESTIONS`، `IME_FLAG_NO_PERSONALIZED_LEARNING`، أو انتماء الحزمة لقائمة `SensitiveAppPolicy`)، لكنها **لا تفحص `ClipDescription.EXTRA_IS_SENSITIVE`**، ولا تفهم السياق الفعلي للقراءة مقابل اللصق.
-- `SensitiveAppPolicy.kt`: قائمة الحزم الحساسة صريحة (9 حزم) مع مطابقة رمزية جزئية (مثل `password`، `bitwarden`)، مما يُنتج **False positives واسعة** على أي تطبيق يحتوي هذه السلاسل في اسمه (مثل `com.my.wallet.app`)، ولا تفحص توقيع التطبيق.
-- `MainActivity.kt`: نص الخصوصية لا يُفصّل توقيت قراءة الحافظة، بينما الكود يقرأها عند عرض المعاينة، ثم يخفي الشريحة فقط — دون إشعار أو توثيق، مما يُشكّل **انتهاكًا محتملًا لسياسة الخصوصية**.
-- `app/build.gradle.kts`: versionName 1.5.2، versionCode 8 — لا توجد إشارات إلى تحديثات تقيحية أو تحسينات أمان.
-- `.github/workflows/preview-apk.yml`: يبني ويوقع APK release، لكنه لا يختبر سلوك الخدمة على جهاز حقيقي، ولا يتحقق من مطابقة السياسة الفعلية.
-
-**التحليل:**
-النسخة الحالية **جاهزة للاختبار الداخلي فقط**، لكنها **غير جاهزة للإطلاق على Google Play**. الحماية الوظيفية مقبولة (اللصق يعمل)، لكن تجربة المستخدم متدهورة:  
-- الشريحة تختفي **صامتًا** دون تفسير، مما يخلق ارتباكًا.  
-- **False positives** واسعة بسبب مطابقة أسماء الحزم جزئيًا.  
-- **انعدام التوثيق**: لا توجد إشارات في الكود أو السياسات عن متى تُقرأ الحافظة، ولا عن استثناءات واضحة.  
-- لا توجد اختبارات على جهاز حقيقي، ولا اختبارات قبول (Acceptance Tests) لضبط السلوك في سياقات حساسة.
-
-**القرارات العملية والمفاضلات:**
-- **P0**: إضافة فحص `ClipDescription.EXTRA_IS_SENSITIVE` في `isClipboardChipAllowed()` — يحترم نية التطبيق المصدر، ويقلل False positives.  
-- **P0**: استبدال المطابقة الرمزية بمطابقة دقيقة للحزم الحساسة + قائمة `allowlist` للاستثناءات (مثل `com.example.wallet.ui`).  
-- **P1**: إضافة توست/ICON عند إخفاء الشريحة: "المحتوى مخفي للحماية" — يحافظ على اللصق اليدوي ويوضح السبب.  
-- **مخاطرة مقبولة**: لا منع اللصق اليدوي في الحقول الحساسة — لكنه يجب أن يُوثّق في سياسة الخصوصية وتحديث `MainActivity.kt`.
-
-**القرار: صالح للاختبار الداخلي فقط.**  
-**الأسباب:** المنطق الوظيفي سليم، لكن تجربة المستخدم غير مكتملة، والخصوصية لا تُطابق سلوك الكود. لا يُنصح بالإطلاق قبل تنفيذ P0/P1 وتحديث السياسات.
-
-**الموديل المنفذ فعليًا:** nvidia/nemotron-3-ultra-550b-a55b:free
-
-**الموديل المنفذ فعليًا:** nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free
-
-<!-- COUNCIL_DONE -->
-
-
-## ملحق مراجعة الواجهات — صور فعلية من Samsung Galaxy A25
-أرسل المستخدم صورتين فعليتين للكيبورد أثناء الاستخدام: وضع البرمجة/الرموز، ووضع الأرقام. هذه الصور مصدر بصري مباشر للمراجعة، لكنها لا تثبت وحدها سلوك كل الأزرار أو كل أحجام الشاشة.
-
-### ملاحظات مرصودة من الصور — تُراجع ولا تُعامل كقرارات تصميم نهائية
-- **وضع البرمجة:** صفوف كثيرة وكثافة عالية للأزرار، ما يجعل الأزرار أصغر نسبيًا. يظهر زر `TAB` مرتين في موضعين مختلفين؛ يجب التحقق هل التكرار مقصود وله وظيفتان مختلفتان أم أنه ازدواج غير ضروري.
-- صفوف الرموز وعناصر التحكم `LINE / ALL / COPY / CUT / PASTE / REPL / CLR` تشغل مساحة كبيرة رأسيًا؛ راجعوا أولوية الوظائف وتوزيعها وإمكانية تجميع الأقل استخدامًا دون إضعاف الوصول السريع.
-- **وضع الأرقام:** شبكة الأرقام واضحة ومنتظمة نسبيًا، لكن أزرار التحويل `ABC` و`!?#` و`ENTER` وبعض الرموز تحتاج مراجعة الاتساق البصري والموضع وسهولة الوصول.
-- **في الوضعين:** راجعوا أحجام الأزرار، الفواصل الأفقية والرأسية، ارتفاع اللوحة، التوازن بين مساحة الكتابة ومساحة المفاتيح، ومدى ملاءمة الاستخدام بيد واحدة.
-- الصور تعرض واجهة في سياق تطبيق ChatGPT وعلى شاشة واحدة؛ لا تستنتجوا منها وحدها الأداء على كل التطبيقات أو الاتجاه الأفقي أو أحجام الشاشات الأخرى.
-
-### المطلوب من الأعضاء الثلاثة
-- قدّم كل عضو مراجعة مستقلة للصورتين، مع الفصل بين **الملاحظة المؤكدة** و**التفسير المحتمل** و**التوصية**.
-- حدّدوا ما إذا كان تكرار `TAB` ازدواجًا فعليًا بعد فحص الكود، وما إذا كانت كثافة صفوف البرمجة مبررة بوظائفها.
-- اقترحوا توزيعًا محسّنًا لوضع البرمجة ووضع الأرقام، مع الحفاظ على الوظائف المهمة وعدم حذف أي وظيفة قبل توضيح أثرها.
-- قيّموا سهولة الوصول، وضوح التسميات، اتساق أحجام المفاتيح، والارتفاع الكلي، وأولوية الوظائف في الاستخدام اليومي.
-- أضيفوا جدولًا: الوضع | العنصر المرصود | المشكلة/الأثر | المقترح | الأولوية | الدليل (الصورة/الكود).
-- لا تغيّروا الكود ولا تنشئوا APK في هذه المراجعة. لا تعتمدوا رأيًا منفردًا؛ يلزم توثيق رأي كل موديل فعليًا وmodel ID لكل دور، ثم خلاصة اتفاق/اختلاف صريحة. الصور متاحة للمجلس كمرجع في هذه المحادثة؛ إذا تعذّر على أحد الأعضاء فحص الصور مباشرة، يجب التصريح بذلك وعدم اختلاق ملاحظات بصرية.
+<!-- COUNCIL_PARTIAL: 0/3 -->
