@@ -28,11 +28,12 @@ ROLES = [
         "role": "كبير المهندسين ومراجع المعمارية",
         "instruction": "راجع الواجهات من منظور هندسي وعملي. حدّد التناقض بين التسميات والسلوك، ومشكلات تخطيط Android، حالات portrait/landscape والشاشات الصغيرة، وأي تغييرات واجهة قد تكسر وظائف الكيبورد.",
         "heading": "⚙️ الرؤية الهندسية",
-        "provider": "Groq Free",
-        "model": "openai/gpt-oss-120b",
-        "key_env": "GROQ_API_KEY",
-        "endpoint": "https://api.groq.com/openai/v1/chat/completions",
-        "kind": "openai",
+        "provider": "Cloudflare Workers AI Free",
+        "model": "@cf/zai-org/glm-4.7-flash",
+        "key_env": "CLOUDFLARE_API_TOKEN",
+        "account_env": "CLOUDFLARE_ACCOUNT_ID",
+        "endpoint": "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/@cf/zai-org/glm-4.7-flash",
+        "kind": "cloudflare",
     },
     {
         "role": "استراتيجي المنتج وناقد السيناريوهات",
@@ -65,6 +66,8 @@ def fail(message):
 
 
 def extract_text(result, kind):
+    if kind == "cloudflare":
+        return ((result.get("result") or {}).get("response") or "")
     if kind == "gemini":
         candidates = result.get("candidates") or []
         if not candidates:
@@ -99,7 +102,29 @@ def validate_answer(answer):
 
 def request_model(config, prompt):
     api_key = os.environ[config["key_env"]].strip()
-    if config["kind"] == "gemini":
+    if config["kind"] == "cloudflare":
+        account_id = os.environ[config["account_env"]].strip()
+        endpoint = config["endpoint"].format(account_id=account_id)
+        headers = {
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        }
+        payload = {
+            "messages": [
+                {
+                    "role": "system",
+                    "content": (
+                        "أنت عضو متخصص في مجلس مراجعة منتج برمجي. اكتب رأيك النهائي بالعربية. "
+                        "لا تعرض التفكير الداخلي أو ملاحظات تحضيرية. ابدأ مباشرة بالتحليل."
+                    ),
+                },
+                {"role": "user", "content": prompt},
+            ],
+            "max_tokens": 1800,
+            "temperature": 0.3,
+        }
+    elif config["kind"] == "gemini":
+        endpoint = config["endpoint"]
         headers = {
             "x-goog-api-key": api_key,
             "Content-Type": "application/json",
@@ -117,6 +142,7 @@ def request_model(config, prompt):
             "generationConfig": {"temperature": 0.3, "maxOutputTokens": 1800},
         }
     else:
+        endpoint = config["endpoint"]
         headers = {
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
@@ -143,7 +169,7 @@ def request_model(config, prompt):
     for attempt in range(2):
         try:
             response = SESSION.post(
-                config["endpoint"], headers=headers, json=payload, timeout=TIMEOUT
+                endpoint, headers=headers, json=payload, timeout=TIMEOUT
             )
             if response.status_code == 429 and attempt == 0:
                 last_error = "HTTP 429 rate limit"
@@ -171,7 +197,11 @@ def request_model(config, prompt):
 if not COUNCIL_FILE.is_file():
     fail("council.md was not found.")
 
-missing = [r["key_env"] for r in ROLES if not os.environ.get(r["key_env"], "").strip()]
+missing = []
+for role in ROLES:
+    for env_name in (role["key_env"], role.get("account_env")):
+        if env_name and not os.environ.get(env_name, "").strip():
+            missing.append(env_name)
 if missing:
     fail("Missing GitHub Actions secrets: " + ", ".join(missing))
 
