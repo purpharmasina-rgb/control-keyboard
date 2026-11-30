@@ -1,4 +1,5 @@
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -10,11 +11,11 @@ URL = "https://openrouter.ai/api/v1/chat/completions"
 COUNCIL_FILE = Path("council.md")
 DONE_MARKER = "<!-- COUNCIL_DONE -->"
 PARTIAL_PREFIX = "<!-- COUNCIL_PARTIAL:"
-TIMEOUT = (15, 150)
+TIMEOUT = (10, 45)
 SESSION = requests.Session()
 
-# All entries below are OpenRouter free endpoints (or its free-only router).
-# No paid model IDs, credit fallback, or silent provider substitution.
+# Every requested endpoint below is explicitly free on OpenRouter.
+# Fallbacks are also free-only; no paid model or credit-based routing is used.
 ROLES = [
     {
         "role": "المعماري الإبداعي وتجربة المستخدم",
@@ -24,6 +25,7 @@ ROLES = [
             "nvidia/nemotron-3-ultra-550b-a55b:free",
             "nvidia/nemotron-3.5-lightning:free",
             "nvidia/nemotron-3.5-super-vl:free",
+            "particle-ai/particle-1:free",
             "openrouter/free",
         ],
     },
@@ -34,6 +36,7 @@ ROLES = [
         "models": [
             "baidu/ernie-5.5-flash-preview:free",
             "recursive/flint-v1.0:free",
+            "nvidia/nemotron-3.5-lightning:free",
             "particle-ai/particle-1:free",
             "openrouter/free",
         ],
@@ -43,13 +46,24 @@ ROLES = [
         "instruction": "اختبر الفكرة ضد الاستخدام الحقيقي والمنافسة والقيود، ثم اقترح خطة MVP ومقاييس نجاح.",
         "heading": "🧠 رؤية استراتيجية المنتج",
         "models": [
+            "particle-ai/particle-1:free",
             "google/gemma-4-31b-it:free",
-            "google/gemma-4-26b-a4b-it:free",
-            "liquid/lfm-3-1.7b:free",
+            "nvidia/nemotron-3.5-super-vl:free",
+            "recursive/flint-v1.0:free",
             "openrouter/free",
         ],
     },
 ]
+
+META_MARKERS = (
+    "we need to produce", "need to produce", "let's craft", "lets craft",
+    "let's draft", "lets draft", "now check", "word count",
+    "need mention", "must act as", "we need answer", "i need to",
+    "we should", "let me", "chain of thought", "internal reasoning",
+    "final only", "the user asked", "the user wants", "proceed:",
+    "let's write", "lets write", "here is the plan", "here's the plan",
+    "write in arabic", "around 500 words", "check word count",
+)
 
 
 def fail(message):
@@ -67,23 +81,20 @@ def extract_answer(result):
         content = "\n".join(
             part.get("text", "") for part in content if isinstance(part, dict)
         )
-    if isinstance(content, str) and content.strip():
-        answer = content.strip()
-        meta_markers = (
-            "the user wants me", "key instructions:", "let me ",
-            "i need to ", "i should ", "my chain of thought",
-            "here is my plan", "here's my plan",
-        )
-        if not any(marker in answer.lower() for marker in meta_markers):
-            return answer
-    for key in ("reasoning", "refusal"):
-        value = message.get(key)
-        if isinstance(value, str) and value.strip():
-            return value.strip()
-    return ""
+    if not isinstance(content, str) or not content.strip():
+        return ""
+    answer = content.strip()
+    lowered = answer.lower()
+    if any(marker in lowered for marker in META_MARKERS):
+        return ""
+    # Council output must be an actual Arabic opinion, not English drafting notes.
+    arabic_chars = len(re.findall(r"[\u0600-\u06FF]", answer))
+    if arabic_chars < 80 or len(answer) < 250:
+        return ""
+    return answer
 
 
-def ask_once(model_id, prompt):
+def ask_once(model_id, prompt, role, instruction):
     headers = {
         "Authorization": f"Bearer {API_KEY}",
         "Content-Type": "application/json",
@@ -92,13 +103,23 @@ def ask_once(model_id, prompt):
     }
     payload = {
         "model": model_id,
-        "messages": [{"role": "user", "content": prompt}],
+        "messages": [
+            {
+                "role": "system",
+                "content": (
+                    "أنت عضو متخصص في مجلس ابتكار. اكتب الإجابة النهائية بالعربية فقط. "
+                    "لا تكتب خطة أو ملاحظات تحضيرية أو تعليمات للمحرر. لا تعرض التفكير الداخلي. "
+                    "ابدأ مباشرة بالرأي والتحليل والقرارات العملية."
+                ),
+            },
+            {"role": "user", "content": prompt},
+        ],
         "max_tokens": 1400,
-        "temperature": 0.4,
+        "temperature": 0.3,
     }
     response = SESSION.post(URL, headers=headers, json=payload, timeout=TIMEOUT)
     if not response.ok:
-        return "", "", f"HTTP {response.status_code}: {response.text[:350]}"
+        return "", "", f"HTTP {response.status_code}: {response.text[:300]}"
     try:
         result = response.json()
     except ValueError:
@@ -106,24 +127,20 @@ def ask_once(model_id, prompt):
     answer = extract_answer(result)
     served_model = str(result.get("model") or model_id)
     if not answer:
-        choice = (result.get("choices") or [{}])[0]
-        message = choice.get("message") or {}
-        return "", served_model, "Empty assistant output; fields=" + ",".join(sorted(message.keys()))
+        return "", served_model, "Rejected empty, short, non-Arabic, or meta/planning output"
     return answer, served_model, ""
 
 
 def ask_role(config, context, used_models):
-    prompt = f"""أنت عضو مستقل في غرفة المجلس العليا للأفكار والابتكار.
-دورك: {config['role']}
+    prompt = f"""دورك: {config['role']}
 مهمتك: {config['instruction']}
 
-حلل الفكرة وقدّم رأيًا عمليًا محددًا بالعربية الواضحة.
-لا تكرر كلام الأعضاء السابقين. أضف قرارات قابلة للتنفيذ، واذكر المخاطر والمفاضلات.
-أخرج الإجابة النهائية فقط، دون عرض خطوات التفكير الداخلية أو التخطيط.
-اجعل الرد مركزًا وغنيًا، في حدود 500 كلمة.
+قدّم رأيًا مستقلًا نهائيًا بالعربية الواضحة، لا يقل عن 250 حرفًا.
+حلل الفكرة، وأضف قرارات عملية ومخاطر ومفاضلات قابلة للتنفيذ.
+لا تكرر الأعضاء السابقين. لا تكتب أي ملاحظات عن كيفية إعداد الإجابة أو صياغتها.
 
 سياق الجلسة:
-{context[-12000:]}
+{context[-10000:]}
 """
     errors = []
     for model_id in config["models"]:
@@ -131,11 +148,13 @@ def ask_role(config, context, used_models):
             continue
         for attempt in range(2):
             try:
-                answer, served_model, error = ask_once(model_id, prompt)
+                answer, served_model, error = ask_once(
+                    model_id, prompt, config["role"], config["instruction"]
+                )
             except requests.Timeout:
                 answer, served_model, error = "", model_id, "Request timeout"
             except requests.RequestException as exc:
-                answer, served_model, error = "", model_id, str(exc)[:250]
+                answer, served_model, error = "", model_id, str(exc)[:220]
             if answer and served_model not in used_models:
                 print(f"PASS | {config['role']} | {served_model}", flush=True)
                 return answer, served_model, ""
@@ -143,10 +162,10 @@ def ask_role(config, context, used_models):
                 error = f"Duplicate served model rejected: {served_model}"
             errors.append(f"{model_id}: {error}")
             if "429" in error and attempt == 0:
-                time.sleep(5)
+                time.sleep(4)
                 continue
             break
-    return "", "", " | ".join(errors[-4:])
+    return "", "", " | ".join(errors[-5:])
 
 
 if not API_KEY:
@@ -155,8 +174,6 @@ if not COUNCIL_FILE.is_file():
     fail("council.md was not found.")
 
 current = COUNCIL_FILE.read_text(encoding="utf-8")
-# Always start a fresh session from the proposal. A previous DONE marker must
-# never suppress a newly requested council run.
 base = current.split("### 🎨 رؤية المعماري الإبداعي", 1)[0]
 base = base.split(PARTIAL_PREFIX, 1)[0].rstrip()
 if not base:
@@ -179,14 +196,14 @@ for config in ROLES:
     else:
         transcript += (
             f"\n\n### {config['heading']}\n"
-            f"تعذر الحصول على رد من أي موديل مجاني متاح لهذا الدور.\n"
+            "لم يجتز أي موديل مجاني لهذا الدور فحص جودة الإجابة؛ لم نعتمد ردًا غير صالح.\n"
             f"**تفاصيل الفشل:** {error}"
         )
         failures.append(config["role"])
 
 if len(successes) == len(ROLES):
     transcript += f"\n\n{DONE_MARKER}"
-    print("COUNCIL_COMPLETE: 3/3 distinct free-model responses.", flush=True)
+    print("COUNCIL_COMPLETE: 3/3 distinct free-model responses passed quality checks.", flush=True)
 else:
     transcript += f"\n\n{PARTIAL_PREFIX} {len(successes)}/3 -->"
     print(
