@@ -37,7 +37,11 @@ def extract_answer(result):
             part.get("text", "") for part in content if isinstance(part, dict)
         )
     if isinstance(content, str) and content.strip():
-        return content.strip()
+        answer = content.strip()
+        meta_markers = ("the user wants me to", "let me plan", "let me draft", "i need to make sure", "my chain of thought")
+        if any(marker in answer.lower() for marker in meta_markers):
+            return ""
+        return answer
     # Some reasoning models put their useful response in a separate field.
     for key in ("reasoning", "refusal"):
         value = message.get(key)
@@ -81,6 +85,7 @@ def ask_role(role, instruction, context, preferred_models):
 
 حلل الفكرة والآراء السابقة، وقدّم رأيًا عمليًا محددًا بالعربية المصرية/العربية الواضحة.
 لا تكرر كلام الأعضاء السابقين. أضف قرارات أو حلولًا قابلة للتنفيذ، واذكر المخاطر والمفاضلات.
+مهم جدًا: أخرج الإجابة النهائية فقط. لا تعرض خطوات تفكيرك أو التخطيط أو ملاحظاتك عن كتابة الرد، ولا تذكر أنك نموذج أو أنك تكمل إجابة سابقة.
 اجعل إجابتك مركزة وغنية، في حدود 500-700 كلمة كحد أقصى.
 
 سياق الجلسة:
