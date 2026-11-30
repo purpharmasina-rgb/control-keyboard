@@ -26,9 +26,9 @@
 ## إعداد المزودين المجانيين
 تُستخدم واجهات API مباشرة، من دون OpenRouter أو أي وسيط مدفوع:
 - Google AI Studio: `GEMINI_API_KEY` — `gemini-3.8-flash`
-- Groq: `GROQ_API_KEY` — `openai/gpt-oss-120b`
+- Cloudflare Workers AI: `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` — `@cf/zai-org/glm-4.7-flash`
 - SambaNova Cloud: `SAMBANOVA_API_KEY` — `DeepSeek-V3.1`
 
-أضف المفاتيح الثلاثة في GitHub: Settings → Secrets and variables → Actions، بالأسماء المكتوبة أعلاه. استخدم فقط الخطط المجانية، ولا تضف وسيلة دفع أو ترقية. إذا لم يتوفر نموذج/حد مجاني في حساب المزود، أوقفه ولا تسمح بإنفاق مدفوع.
+أضف مفاتيح المزودين في GitHub: Settings → Secrets and variables → Actions، بالأسماء المكتوبة أعلاه. لمزود Cloudflare أنشئ Workers AI API Token بصلاحيات Workers AI Read وWorkers AI Edit، وأضف Account ID أيضًا. استخدم فقط الخطط المجانية، ولا تضف وسيلة دفع أو ترقية. إذا لم يتوفر نموذج/حد مجاني في حساب المزود، أوقفه ولا تسمح بإنفاق مدفوع.
 
 **تنبيه خصوصية:** Google توضح أن محتوى طلبات المستوى المجاني قد يُستخدم لتحسين منتجاتها؛ لا ترسلوا أسرارًا أو مفاتيح أو بيانات شخصية في طلبات المجلس.
