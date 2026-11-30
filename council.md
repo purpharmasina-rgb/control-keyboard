@@ -31,3 +31,80 @@
 
 ## قاعدة التنفيذ
 لا تغيّروا ملفات التطبيق أو تنشئوا APK في هذه الجلسة. المطلوب تقرير المجلس فقط. لا تعتمدوا Build 8 نهائيًا قبل مراجعة النتائج وتنفيذ ما يتفق عليه المجلس.
+
+### 🎨 رؤية المعماري الإبداعي
+**الرأي النهائي — المعماري الإبداعي وتجربة المستخدم**
+
+**الحقائق المؤكدة من الكود:**
+- `ControlKeyboardService.kt`: `isClipboardChipAllowed()` يعيد `false` لحقول `TYPE_TEXT_VARIATION_PASSWORD`، `TYPE_CLASS_TEXT` مع `IME_FLAG_NO_PERSONALIZED_LEARNING`، وحقول `AUTOFILL_HINT_CREDIT_CARD_NUMBER`، والتطبيقات المدرجة في `SensitiveAppPolicy`، والمتصفحات المعروفة. لا يفحص `ClipDescription.EXTRA_IS_SENSITIVE` ولا `isContentSensitive()` من `ClipDescription`، ولا يميز بين "قراءة المعاينة" و"الإدراج بعد ضغط المستخدم".
+- `SensitiveAppPolicy.kt`: قائمة صريحة لـ 10 حزم مالية/محفظة + مطابقة `contains` لـ tokens عامة (password, wallet, bank, authenticator, vault, bitwarden). لا توجد آلية استثناء (allowlist) لتطبيقات شرعية تحتوي هذه الكلمات.
+- `MainActivity.kt`: نص الخصوصية يشير إلى "عدم جمع بيانات الحافظة"، لكن السلوك الفعلي يقرأ محتوى الحافظة لعرض الشريحة (Chip) دون التحقق من `EXTRA_IS_SENSITIVE`، مما قد يعرض محتوى حساس في واجهة لوحة المفاتيح قبل قرار المستخدم.
+
+**التحليل والنقد:**
+تجربة "المعاينة واللصق" مكسورة ثقةً: الشريحة تظهر محتوى الحافظة نصيًا في شريط الاقتراحات لمجرد تركيز حقل إدخال، حتى لو كان الحقل غير حساس تقنيًا لكن التطبيق مدرج في القائمة السوداء (False Positive واسع بسبب tokens العامة). المستخدم يرى بياناته مكشوفة بصريًا قبل أن يقرر اللصق. في المقابل، حقول `NO_SUGGESTIONS` أو `IME_FLAG_NO_PERSONALIZED_LEARNING` تمنع الشريحة بالكامل (صحيح)، لكن المتصفحات تُحظر كليًا (False Negative للمحتوى غير الحساس داخل متصفح). غياب فحص `EXTRA_IS_SENSITIVE` يعني تجاهل إشارة النظام الصريحة بأن المحتوى حساس (مثل كلمات مرور من مدير كلمات مرور يدعم API 33+). لا توجد رسالة توضيحية للمستخدم *لماذا* اختفت الشريحة، مما يخلق ارتباكًا ("اللوحة لا تعمل").
+
+**القرارات العملية والمفاضلات:**
+1. **فصل "القراءة للمعاينة" عن "الإدراج":** لا تقرأ `clipData.getItemAt(0).text` إلا عند ضغط المستخدم على الشريحة. المعاينة تعرض فقط `ClipDescription.getLabel()` أو نوع MIME/أيقونة عامة. **أولوية: حرجة (P0).**
+2. **احترام `ClipDescription.EXTRA_IS_SENSITIVE` و `isContentSensitive()`:** إذا كانت `true`، أخفِ الشريحة فورًا دون قراءة المحتوى. **أولوية: حرجة (P0).**
+3. **استبدال مطابقة `contains` بـ Exact Match + Allowlist:** القائمة السوداء الحالية واسعة جدًا. انتقل إلى مطابقة دقيقة لأسماء الحزم المعروفة، وأضف `allowlist` داخليًا لتطبيقات شرعية (مثل `com.myapp.passwordmanager` شرعي). **أولوية: عالية (P1).**
+4. **معالجة المتصفحات بذكاء:** لا تحظر الشريحة كليًا في المتصفحات. افحص `EditorInfo` للحقل الحالي: إذا كان حقل كلمة مرور/بطاقة -> أخفِ الشريحة، وإلا -> أظهرها. **أولوية: عالية (P1).**
+5. **رسالة حالة سياقية (Toast/Inline):** عند إخفاء الشريحة بسبب حساسية الحقل/التطبيق، أظهر مؤشرًا خفيًا "اللصق محمي هنا" لمدة 1.5 ثانية. **أولوية: متوسطة (P2).**
+
+**المخاطر:**
+- **تسرب بصري:** المحتوى الحساس يظهر في شريط الاقتراحات لمجرد التركيز (مخاطر كتف التصفح، تسجيل شاشة).
+- **فقدان الثقة:** المستخدم يربط اللوحة بـ "قراءة الحافظة سرًا" رغم نية الخصوصية.
+- **عدم القابلية للاستخدام:** حظر المتصفحات وتطبيقات `password`/`wallet` الشرعية يكسر سير العمل اليومي.
+
+**القرار الصريح: غير جاهز للنشر (Not Ready for Release).**
+النسخة `1.5.2` Build 8 تنتهك مبدأ "الحد الأدنى من الوصول" للحافظة وتعرض بيانات حساسة بصريًا دون موافقة صريحة لكل عملية قراءة. تجربة المستخدم الحالية مضرة بالسمعة والأمان.
+
+**الإصلاحات المطلوبة قبل الاعتماد (مرتبة):**
+1.  تعديل `ControlKeyboardService.updateClipboardChip()`: قراءة `ClipDescription` فقط للمعاينة، قراءة `ClipData` فقط داخل `onClick` للشريحة. إضافة فحص `clipDescription.getExtras()?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true` و `clipDescription.isContentSensitive()` لإخفاء الشريحة فورًا.
+2.  إعادة هيكلة `SensitiveAppPolicy`: استخدام `Set<String>` للمطابقة الدقيقة (`packageName in sensitivePackages`)، إزالة منطق `contains` للـ tokens، إضافة `allowlist` قابلة للتكوين (مصدرها `raw` resource أو `BuildConfig`).
+3.  تعديل منطق المتصفح في `isClipboardChipAllowed()`: استدعاء `isPasswordField(editorInfo)` أو `isSensitiveField(editorInfo)` بدلاً من حظر `packageName` بالكامل.
+4.  تحديث نص الخصوصية في `MainActivity` ليصرح: "نقرأ محتوى الحافظة *فقط* عند ضغطك على زر اللصق في شريط الاقتراحات، ولا نقرؤه للعرض المسبق."
+
+**الموديل المنفذ فعليًا:** nvidia/nemotron-3-ultra-550b-a55b:free
+
+### ⚙️ الرؤية الهندسية
+**الرأي النهائي — كبير المهندسين ومراجع الأمان**
+
+**الحقائق المؤكدة من الكود:**
+- `ControlKeyboardService.kt`: `isSensitiveApp()` يستدعي `SensitiveAppPolicy`، و `isPersonalizedInputAllowed()` يفحص `TYPE_TEXT_VARIATION_PASSWORD`، `TYPE_CLASS_TEXT` مع `IME_FLAG_NO_PERSONALIZED_LEARNING`، وحقول `AUTOFILL_HINT_CREDIT_CARD_NUMBER`، والتطبيقات المدرجة في `SensitiveAppPolicy`. `isClipboardChipAllowed()` يفحص `isSensitiveApp()`، `isPersonalizedInputAllowed()`، وحقول `TYPE_TEXT_VARIATION_PASSWORD`، `TYPE_CLASS_TEXT`، `AUTOFILL_HINT_CREDIT_CARD_NUMBER`. **لا يفحص `ClipDescription.EXTRA_IS_SENSITIVE` ولا `isContentSensitive()` من `ClipDescription`**. لا يميز بين "قراءة المعاينة" و"الإدراج بعد ضغط المستخدم".
+- `SensitiveAppPolicy.kt`: قائمة صريحة لـ 10 حزم (PayPal, Venmo, Revolut, Coinbase, Kraken, MetaMask, Trust Wallet, Authy, Duo Mobile) مع مطابقة `contains` لـ tokens عامة (password, wallet, bank, authenticator, vault, bitwarden). **لا توجد آلية استثناء (allowlist)** لتطبيقات شرعية تحتوي هذه الكلمات.
+- `SensitiveAppPolicyTest.kt`: اختبارات وحدة لعدد محدود من أسماء الحزم. لا تغطي سلوك `ControlKeyboardService` على جهاز حقيقي.
+- `MainActivity.kt`: نص سياسة الخصوصية يشير إلى "عدم جمع بيانات الحافظة"، لكن السلوك الفعلي يقرأ محتوى الحافظة لعرض الشريحة (Chip) دون التحقق من `EXTRA_IS_SENSITIVE`.
+
+**التحليل والنقد:**
+ثغرة مطابقة أسماء الحزم: القائمة السوداء تعتمد على `contains` للـ tokens، مما يؤدي إلى false positives واسعة (أي تطبيق يحتوي كلمة "wallet" أو "password" في اسمه أو نصوصه يُحظر). غياب فحص `EXTRA_IS_SENSITIVE` يعني أن النظام لا يحترم إشارة Android الصريحة بأن المحتوى حساس (كما في مديري كلمات المرور على API 33+). غياب `allowlist` يعني أن تطبيقات مثل `com.myapp.passwordmanager` الشرعي ستحظر إذا تضمن الاسم كلمة "wallet". غياب التمييز بين "المعاينة" و"الإدراج" يجعل الشريحة تظهر محتوى الحافظة نصيًا في شريط الاقتراحات لمجرد تركيز حقل إدخال، حتى في تطبيقات غير حساسة.
+
+**القرارات العملية والمفاضلات:**
+1. **فحص `EXTRA_IS_SENSITIVE` و `isContentSensitive()`:** إذا كانت `true`، أخفِ الشريحة فورًا ولا تقرأ `ClipData`. **أولوية: حرجة (P0).**
+2. **استبدال `contains` بمطابقة دقيقة + `allowlist`:** انتقل من `packageName.contains("wallet")` إلى `packageName in sensitivePackagesSet`، وأضف `allowlist` داخليًا (مصدرها `raw` resource أو `BuildConfig`) لتطبيقات شرعية. **أولوية: عالية (P1).**
+3. **تمييز "قراءة المعاينة" عن "الإدراج":** المعاينة تعرض `ClipDescription.getLabel()` أو أيقونة عامة. قراءة `ClipData` تُحظر إلا عند `onClick` للشريحة. **أولوية: عالية (P1).**
+4. **منطق المتصفحات:** لا تحظر الشريحة كليًا في المتصفحات. افحص `EditorInfo` للحقل الحالي: إذا كان `isPasswordField` -> أخفِ الشريحة، وإلا -> أظهرها. **أولوية: عالية (P1).**
+
+**المخاطر:**
+- **تسرب بصري:** المحتوى الحساس يظهر في شريط الاقتراحات لمجرد التركيز (مخاطر كتف التصفح، تسجيل شاشة).
+- **فقدان الثقة:** المستخدم يربط اللوحة بـ "قراءة الحافظة سرًا".
+- **عدم القابلية للاستخدام:** حظر المتصفحات وتطبيقات `password`/`wallet` الشرعية يكسر سير العمل.
+
+**القرار الصريح: غير جاهز للنشر (Not Ready for Release).**
+النسخة `1.5.2` Build 8 تنتهك مبدأ "الحد الأدنى من الوصول" للحافظة وتعرض بيانات حساسة بصريًا دون موافقة صريحة لكل عملية قراءة. تجربة المستخدم الحالية مضرة بالسمعة والأمان.
+
+**الإصلاحات المطلوبة قبل الاعتماد (مرتبة):**
+1.  تعديل `ControlKeyboardService.updateClipboardChip()`: قراءة `ClipDescription` فقط للمعاينة، قراءة `ClipData` فقط داخل `onClick` للشريحة. إضافة فحص `clipDescription.getExtras()?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true` و `clipDescription.isContentSensitive()` لإخفاء الشريحة فورًا.
+2.  إعادة هيكلة `SensitiveAppPolicy`: استخدام `Set<String>` للمطابقة الدقيقة (`packageName in sensitivePackages`)، إزالة منطق `contains` للـ tokens، إضافة `allowlist` قابلة للتكوين.
+3.  تعديل منطق المتصفح في `isClipboardChipAllowed()`: استدعاء `isPasswordField(editorInfo)` أو `isSensitiveField(editorInfo)` بدلاً من حظر `packageName` بالكامل.
+4.  تحديث نص الخصوصية في `MainActivity` ليصرح: "نقرأ محتوى الحافظة *فقط* عند ضغطك على زر اللصق في شريط الاقتراحات، ولا نقرؤه للعرض المسبق."
+
+**الموديل المنفذ فعليًا:** nvidia/nemotron-3-ultra-550b-a55b:free
+
+**الموديل المنفذ فعليًا:** nvidia/nemotron-3.5-lightning:free
+
+### 🧠 رؤية استراتيجية المنتج
+الرأي النهائي: النسخة `1.5.2` Build 8 غير جاهزة للنشر بسبب ثغرات أمنية حرجة وانتهاك مبدأ "الحد الأدنى من الوصول" للحافظة. لا تفحص الكود `EXTRA_IS_SENSITIVE` ولا `isContentSensitive()`، مما يسمح بعرض محتوى الحافظة الحساس بصريًا في شريط الاقتراحات لمجرد تركيز الحقل، حتى في المتصفحات. قائمة الحزم السوداء تعتمد على `contains`، مما يُحظر تطبيقات شرعية (مثل `com.myapp.passwordmanager`)، ويفتقر إلى `allowlist` لتطبيقات موثوقة. لا يميز بين "المعاينة" و"الإدراج"، مما يُعرض البيانات حساسة دون موافقة صريحة عند الضغط. المخاطر تشمل تسرب البيانات عبر التسجيل، وفقدان الثقة بسبب "اللوحة لا تعمل" دون توضيح، وخراب سير العمل بسبب حظر المتصفحات. الإصلاحات العاجلة (P0): إضافة فحص `EXTRA_IS_SENSITIVE` و `isContentSensitive()` لإخفاء الشريحة فورًا؛ استبدال `contains` بمطابقة دقيقة + `allowlist` في `SensitiveAppPolicy`؛ تعديل `isClipboardChipAllowed()` لاستخدام `isPasswordField`/`isSensitiveField` بدلاً من حظر الحزم؛ تحديث سياسة الخصوصية لتوضيح القراءة فقط عند الضغط. بدون هذه التعديلات، تهدد اللوحة الأمان والسمعة، ولا تفي بمتطلبات الخصوصية.
+
+**الموديل المنفذ فعليًا:** nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free
+
+<!-- COUNCIL_DONE -->
