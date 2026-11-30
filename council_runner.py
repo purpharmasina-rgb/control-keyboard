@@ -87,6 +87,8 @@ def extract_answer(result):
     if not isinstance(content, str) or not content.strip():
         return ""
     answer = content.strip()
+    if answer.endswith("**") and answer.count("**") % 2 == 1:
+        answer = answer[:-2].rstrip()
     lowered = answer.lower()
     if any(marker in lowered for marker in META_MARKERS):
         return ""
@@ -116,12 +118,12 @@ def ask_once(model_id, prompt):
             },
             {"role": "user", "content": prompt},
         ],
-        "max_tokens": 900,
+        "max_tokens": 1400,
         "temperature": 0.3,
     }
     if model_id == "inclusionai/ling-3.2-flash:free":
         payload["reasoning"] = {"enabled": False}
-    if model_id.startswith("nvidia/nemotron-3.5") or model_id.startswith("nvidia/nemotron-3-nano"):
+    if model_id.startswith("nvidia/nemotron"):
         # Reserve the output budget for the user-facing answer, not hidden thinking.
         payload["reasoning"] = {"enabled": False}
         payload["chat_template_kwargs"] = {"enable_thinking": False}
@@ -133,8 +135,11 @@ def ask_once(model_id, prompt):
         result = response.json()
     except ValueError:
         return "", "", "Invalid JSON response"
-    answer = extract_answer(result)
     served_model = str(result.get("model") or model_id)
+    choices = result.get("choices") or []
+    if choices and choices[0].get("finish_reason") == "length":
+        return "", served_model, "Output truncated at max_tokens; retrying another free endpoint"
+    answer = extract_answer(result)
     if not answer:
         choice = (result.get("choices") or [{}])[0]
         message = choice.get("message") or {}
@@ -150,7 +155,7 @@ def ask_role(config, context, used_models):
     prompt = f"""دورك: {config['role']}
 مهمتك: {config['instruction']}
 
-قدّم رأيًا مستقلًا نهائيًا بالعربية الواضحة في 250 إلى 350 كلمة.
+قدّم رأيًا مستقلًا نهائيًا بالعربية الواضحة في 180 إلى 250 كلمة.
 حلل الفكرة، وأضف قرارات عملية ومخاطر ومفاضلات قابلة للتنفيذ.
 لا تكرر الأعضاء السابقين. لا تكتب ملاحظات عن كيفية إعداد الإجابة أو صياغتها.
 
