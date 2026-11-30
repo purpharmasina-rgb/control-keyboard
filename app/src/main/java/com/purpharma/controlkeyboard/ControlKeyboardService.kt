@@ -721,11 +721,17 @@ class ControlKeyboardService : InputMethodService() {
         return true
     }
 
-    // The clipboard chip is allowed everywhere except password fields.
+    // Clipboard preview is limited to ordinary text fields. Keep explicit paste
+    // actions separate: this guard controls automatic preview/read for the chip only.
     private fun isClipboardChipAllowed(): Boolean {
         val info = currentInputEditorInfo ?: return false
         if (!isTextField(info)) return false
-        return variationOf(info) !in PASSWORD_VARIATIONS
+        if (variationOf(info) in PRIVATE_VARIATIONS) return false
+        if ((info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0) return false
+        if ((info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0) return false
+        val pkg = currentPackage()
+        if (isCodeOrBrowserApp(pkg) || isSensitiveApp(pkg)) return false
+        return true
     }
 
     // ---------------------------------------------------------------- clipboard chip
@@ -755,8 +761,8 @@ class ControlKeyboardService : InputMethodService() {
         return copiedAt > 0 && System.currentTimeMillis() - copiedAt <= CLIP_MAX_AGE_MS
     }
 
-    // Returns the full clipboard text only when it is plain text, recent, not marked
-    // sensitive by the app that copied it, and the current field is not a password field.
+    // Returns clipboard text only for an ordinary, non-sensitive text field and only
+    // when the clip is plain text, recent, and not marked sensitive by its source app.
     private fun readClipboardText(): String? {
         if (!isClipboardChipAllowed()) return null
         return try {
