@@ -275,17 +275,65 @@ for config in ROLES:
         failures.append(config["role"])
         print(f"FAIL | {config['role']} | {error}", flush=True)
 
+
+# جولة النقاش المتبادل: كل عضو يراجع ردود العضوين الآخرين.
+debate_failures = []
 if len(successes) == len(ROLES):
+    round_specs = [
+        (
+            "الجولة الثانية — مناقشة واعتراض",
+            "اقرأ مراجعات الأعضاء الثلاثة. ناقش نقطتين تتفق معهما ونقطة تختلف معها، "
+            "واختبر المقترحات من ناحية الأثر والمخاطر. لا تكرر تقريرك الأول. "
+            "إذا اعترضت فاذكر السبب والدليل المتاح، ولا تخترع حقائق."
+        ),
+        (
+            "الجولة الثالثة — الحكم النهائي",
+            "بعد الاطلاع على المراجعات والمناقشة السابقة، أصدر حكمك النهائي: "
+            "ما التوصيات التي تتمسك بها؟ ما الذي غيّرت رأيك فيه؟ وما أفضل 10 تحسينات "
+            "مرتبة بالأولوية إن كانت الأدلة تسمح؟ ميّز بوضوح بين المؤكد وما يحتاج فحص الكود."
+        ),
+    ]
+    for round_name, instruction in round_specs:
+        round_answers = []
+        for config in ROLES:
+            prompt = f"""أنت: {config['role']}
+هذه {round_name}.
+{instruction}
+
+النقاش السابق:
+{transcript[-18000:]}
+
+اكتب بالعربية إجابة مباشرة لا تقل عن 70 كلمة. لا تعرض تفكيرًا داخليًا أو ملاحظات تحضيرية.
+لا تدّعِ اختبار التطبيق على جهاز حقيقي. اربط كل حكم بما ورد في سياق المراجعة.
+"""
+            answer, error = request_model(config, prompt)
+            if answer:
+                transcript += (
+                    f"\n\n### {round_name} — {config['heading']}\n{answer}"
+                    f"\n\n**المزود والموديل:** {config['provider']} / {config['model']}"
+                )
+                round_answers.append(config["role"])
+                print(f"PASS | {round_name} | {config['role']}", flush=True)
+            else:
+                debate_failures.append(f"{round_name}: {config['role']}: {error}")
+                transcript += (
+                    f"\n\n### {round_name} — {config['heading']}\n"
+                    f"تعذر الحصول على رد صالح في هذه الجولة: {error}"
+                )
+                print(f"FAIL | {round_name} | {config['role']} | {error}", flush=True)
+        print(f"ROUND_RESULT | {round_name} | {len(round_answers)}/3", flush=True)
+
+if len(successes) == len(ROLES) and not debate_failures:
     transcript += f"\n\n## خلاصة المجلس\n"
     transcript += (
-        "اكتملت الردود الثلاثة من ثلاثة موديلات مختلفة عبر مزودين اثنين (Google وCloudflare). "
-        "هذه الردود مراجعات مستقلة؛ لا يُعد أي اقتراح قرارًا تنفيذيًا "
-        "إلا بعد توثيق نقاط الاتفاق والاختلاف والقرار المشترك."
+        "اكتملت ثلاث جولات: مراجعات مستقلة، نقاش واعتراض متبادل، ثم أحكام نهائية من الموديلات الثلاثة. "
+        "المجلس يضم ثلاثة موديلات عبر مزودين اثنين (Google وCloudflare)، وليس ثلاثة مزودين مستقلين. "
+        "لا يُعد أي اقتراح قرارًا تنفيذيًا إلا بعد مراجعة المستخدم."
     )
     transcript += f"\n\n{DONE_MARKER}"
     print("COUNCIL_COMPLETE: 3/3 distinct providers/models passed quality checks.", flush=True)
 else:
-    transcript += f"\n\n{PARTIAL_PREFIX} {len(successes)}/3 -->"
+    transcript += f"\n\n{PARTIAL_PREFIX} initial={len(successes)}/3; debate_failures={len(debate_failures)} -->"
     print(
         f"COUNCIL_INCOMPLETE: {len(successes)}/3; failed roles: "
         + ", ".join(failures),
@@ -293,5 +341,5 @@ else:
     )
 
 COUNCIL_FILE.write_text(transcript + "\n", encoding="utf-8")
-if failures:
+if failures or debate_failures:
     raise SystemExit(1)
