@@ -1,8 +1,9 @@
 import os
 import sys
+import time
 import requests
 
-TIMEOUT = (10, 45)
+TIMEOUT = (10, 90)
 PROMPT = "اكتب باللغة العربية جملة مفيدة لاختبار اتصال المجلس، ولا تكتب أي شرح تقني."
 PROVIDERS = [
     {
@@ -61,13 +62,29 @@ for provider in PROVIDERS:
             }
         if provider["kind"] == "gemini":
             url = provider["url"]
-        response = requests.post(url, headers=headers, json=payload, timeout=TIMEOUT)
+        response = None
+        for attempt in range(3):
+            response = requests.post(url, headers=headers, json=payload, timeout=TIMEOUT)
+            if response.status_code not in (429, 500, 502, 503, 504) or attempt == 2:
+                break
+            retry_after = response.headers.get("Retry-After")
+            delay = float(retry_after) if retry_after and retry_after.replace(".", "", 1).isdigit() else 8 * (attempt + 1)
+            time.sleep(min(delay, 45))
         if not response.ok:
-            print(f"FAIL | {provider['name']} | HTTP_{response.status_code}: {response.text[:200]}")
+            print(f"FAIL | {provider['name']} | HTTP_{response.status_code}: {response.text[:240]}")
             continue
         data = response.json()
         if provider["kind"] == "cloudflare":
-            answer = ((data.get("result") or {}).get("response") or "")
+            result = data.get("result") or {}
+            answer = result.get("response") or ""
+            if not answer:
+                choices = result.get("choices") or data.get("choices") or []
+                message = (choices[0].get("message") or {}) if choices else {}
+                answer = message.get("content", "")
+            if not answer:
+                errors = data.get("errors") or []
+                print(f"FAIL | {provider['name']} | EMPTY_RESPONSE; result_keys={sorted(result.keys())}; errors={str(errors)[:240]}")
+                continue
         elif provider["kind"] == "gemini":
             candidates = data.get("candidates") or []
             parts = ((candidates[0].get("content") or {}).get("parts") or []) if candidates else []
