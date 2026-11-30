@@ -40,7 +40,7 @@ ROLES = [
         "instruction": "قيّم جودة المنتج وتجربة المستخدم اليومية. رتّب العيوب حسب أثرها، وافصل الضروري عن التحسين التجميلي، واقترح تصورًا متماسكًا لا يربك المستخدم.",
         "heading": "🧠 رؤية استراتيجية المنتج",
         "provider": "SambaNova Cloud Free",
-        "model": "DeepSeek-V3.1",
+        "model": "gpt-oss-120b",
         "key_env": "SAMBANOVA_API_KEY",
         "endpoint": "https://api.sambanova.ai/v1/chat/completions",
         "kind": "openai",
@@ -162,8 +162,6 @@ def request_model(config, prompt):
             "max_tokens": 1800,
             "temperature": 0.3,
         }
-        if config["provider"] == "Groq Free":
-            payload["reasoning_effort"] = "low"
 
     last_error = ""
     for attempt in range(2):
