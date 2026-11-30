@@ -33,7 +33,7 @@ def extract_answer(result):
     message = choices[0].get("message") or {}
     content = message.get("content")
     if isinstance(content, list):
-        content = "\\n".join(
+        content = "\n".join(
             part.get("text", "") for part in content if isinstance(part, dict)
         )
     if isinstance(content, str) and content.strip():
@@ -149,20 +149,20 @@ failures = []
 for role, instruction, preferred, heading in roles:
     answer, used_model = ask_role(role, instruction, transcript, preferred)
     if answer:
-        transcript += f"\\n\\n### {heading}\\n{answer}\\n\\n<text>الموديل المنفذ: {used_model}</text>"
+        transcript += f"\n\n### {heading}\n{answer}\n\n**الموديل المنفذ:** {used_model}"
         successes.append((role, used_model))
     else:
-        transcript += f"\\n\\n### {heading}\\nتعذر الحصول على رد بعد تجربة البدائل: {used_model}"
+        transcript += f"\n\n### {heading}\nتعذر الحصول على رد بعد تجربة البدائل: {used_model}"
         failures.append(role)
 
 if not failures:
-    transcript += f"\\n\\n{DONE_MARKER}"
+    transcript += f"\n\n{DONE_MARKER}"
     status = "اكتمل المجلس: 3/3 أدوار."
 else:
-    transcript += f"\\n\\n<!-- COUNCIL_PARTIAL: {len(successes)}/3 -->"
+    transcript += f"\n\n<!-- COUNCIL_PARTIAL: {len(successes)}/3 -->"
     status = f"نتيجة جزئية: {len(successes)}/3 أدوار؛ المتعذر: {', '.join(failures)}"
 
-COUNCIL_FILE.write_text(transcript + "\\n", encoding="utf-8")
+COUNCIL_FILE.write_text(transcript + "\n", encoding="utf-8")
 print(status, flush=True)
 if failures:
     raise SystemExit(1)
