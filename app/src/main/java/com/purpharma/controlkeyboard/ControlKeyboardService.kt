@@ -705,7 +705,7 @@ class ControlKeyboardService : InputMethodService() {
             CODE_KEYWORDS.any { pkg.contains(it) }
 
     private fun isSensitiveApp(pkg: String): Boolean =
-        SENSITIVE_KEYWORDS.any { pkg.contains(it) }
+        SensitiveAppPolicy.isSensitivePackage(pkg)
 
     // Suggestions and learning: off for passwords, e-mail/URL/address fields,
     // fields that ask for no learning/suggestions, browsers, terminals, code editors
