@@ -4,13 +4,19 @@ on:
   push:
     paths:
       - 'council.md'
+  workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: ai-council-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   run-council:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: سحب ملفات المستودع
         uses: actions/checkout@v4
@@ -21,7 +27,10 @@ jobs:
           python-version: '3.11'
 
       - name: تثبيت مكتبة الاتصال
-        run: pip install requests
+        run: python -m pip install --disable-pip-version-check requests
+
+      - name: فحص Syntax قبل التشغيل
+        run: python -m py_compile council_runner.py
 
       - name: تشغيل جلسة المجلس
         env:
@@ -33,5 +42,9 @@ jobs:
           git config --local user.email "council-bot@github.com"
           git config --local user.name "AI Council Bot"
           git add council.md
-          git commit -m "تحديث ردود أعضاء المجلس تلقائياً" || exit 0
-          git push
+          if git diff --cached --quiet; then
+            echo "لا توجد تغييرات لحفظها."
+            exit 0
+          fi
+          git commit -m "تحديث ردود أعضاء المجلس تلقائياً"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
