@@ -7,6 +7,8 @@ on:
     branches:
       - main
       - release-v1.4
+    paths-ignore:
+      - "council.md"
 
 permissions:
   contents: read
