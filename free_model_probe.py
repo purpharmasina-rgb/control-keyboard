@@ -8,8 +8,8 @@ TIMEOUT = (10, 60)
 PROMPT = "Reply with exactly: FREE_COUNCIL_MODEL_OK"
 MODELS = [
     "nvidia/nemotron-3-ultra-550b-a55b:free",
-    "baidu/ernie-5.5-flash-preview:free",
-    "particle-ai/particle-1:free",
+    "nvidia/nemotron-3.5-lightning:free",
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
 ]
 passed = 0
 
@@ -34,6 +34,8 @@ for model in MODELS:
                 "messages": [{"role": "user", "content": PROMPT}],
                 "max_tokens": 80,
                 "temperature": 0,
+                "reasoning": {"enabled": False},
+                "chat_template_kwargs": {"enable_thinking": False},
             },
             timeout=TIMEOUT,
         )
