@@ -1,4 +1,4 @@
-name: Build Control Keyboard 1.5.1 Signed Test APK
+name: Build Control Keyboard 1.5.2 Signed Test APK
 
 on:
   workflow_dispatch:
@@ -58,7 +58,7 @@ jobs:
       - name: Upload signed test APK
         uses: actions/upload-artifact@v4
         with:
-          name: control-keyboard-v1.5.1-signed-test-apk
+          name: control-keyboard-v1.5.2-signed-test-apk
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
