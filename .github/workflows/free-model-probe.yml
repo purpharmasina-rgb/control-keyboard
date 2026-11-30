@@ -2,6 +2,12 @@ name: Free AI Council Providers Probe
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - 'release/play-store-readiness'
+    paths:
+      - 'free_model_probe.py'
+      - '.github/workflows/free-model-probe.yml'
 
 permissions:
   contents: read
