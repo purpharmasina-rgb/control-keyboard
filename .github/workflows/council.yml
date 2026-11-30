@@ -32,13 +32,37 @@ jobs:
       - name: فحص Syntax قبل التشغيل
         run: python -m py_compile council_runner.py
 
-      - name: تشغيل جلسة المجلس
+      - name: التحقق من مفاتيح المزودين المجانيين
+        id: credentials
         env:
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          SAMBANOVA_API_KEY: ${{ secrets.SAMBANOVA_API_KEY }}
+        run: |
+          missing=0
+          for key in GEMINI_API_KEY GROQ_API_KEY SAMBANOVA_API_KEY; do
+            if [ -z "${!key}" ]; then
+              echo "Missing repository secret: $key"
+              missing=1
+            fi
+          done
+          if [ "$missing" -eq 0 ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Council not started. Add the three free-provider API keys as GitHub Actions secrets."
+          fi
+
+      - name: تشغيل جلسة المجلس بثلاثة مزودين مستقلين
+        if: steps.credentials.outputs.ready == 'true'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          SAMBANOVA_API_KEY: ${{ secrets.SAMBANOVA_API_KEY }}
         run: python council_runner.py
 
       - name: حفظ الردود في الملف تلقائياً
-        if: always()
+        if: always() && steps.credentials.outputs.ready == 'true'
         run: |
           git config --local user.email "council-bot@github.com"
           git config --local user.name "AI Council Bot"
@@ -47,5 +71,5 @@ jobs:
             echo "لا توجد تغييرات لحفظها."
             exit 0
           fi
-          git commit -m "تحديث ردود أعضاء المجلس تلقائياً [skip ci]"
+          git commit -m "تحديث ردود المجلس من المزودين المجانيين [skip ci]"
           git push origin "HEAD:${GITHUB_REF_NAME}"
