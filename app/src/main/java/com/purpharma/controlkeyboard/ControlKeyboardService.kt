@@ -247,7 +247,7 @@ class ControlKeyboardService : InputMethodService() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(3), dp(4), dp(3), dp(4))
-            setBackgroundColor(Color.rgb(30, 30, 30))
+            setBackgroundColor(Color.rgb(42, 42, 42))
         }
 
         // Android 15+ (targetSdk 35+): keep the bottom row clear of the navigation bar.
@@ -264,6 +264,7 @@ class ControlKeyboardService : InputMethodService() {
         }
         programmingPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.rgb(42, 42, 42))
             visibility = View.GONE
         }
 
@@ -279,7 +280,7 @@ class ControlKeyboardService : InputMethodService() {
         addControlRow(programmingToolsRow, listOf("ALT", "CTRL", "SHIFT"))
         programmingPanel.addView(programmingToolsRow)
         addControlRow(programmingPanel, listOf("ESC", "HOME", "END", "DEL"))
-        addArrowLanguageRow(programmingPanel)
+        addControlRow(programmingPanel, KeyboardLayoutSpec.PROGRAMMING_ARROW_ROW)
         addControlRow(programmingPanel, listOf("LINE", "ALL", "COPY", "CUT", "PASTE", "REPL", "CLR"))
         KeyboardLayoutSpec.PROGRAMMING_SYMBOL_ROWS.forEach { keys ->
             addControlRow(programmingPanel, keys, scrollable = true)
@@ -430,50 +431,6 @@ class ControlKeyboardService : InputMethodService() {
         } else {
             root.addView(row)
         }
-    }
-
-    // LANG on the far left; the four arrows form a cross around TAB.
-    private fun addArrowLanguageRow(root: LinearLayout) {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            layoutDirection = View.LAYOUT_DIRECTION_LTR
-        }
-
-        val cluster = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            layoutDirection = View.LAYOUT_DIRECTION_LTR
-        }
-        fun clusterRow(left: String?, center: String, right: String?) {
-            val line = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER
-                layoutDirection = View.LAYOUT_DIRECTION_LTR
-            }
-            val single = left == null && right == null
-            if (single) addSpacer(line, 1f)
-            val keys = if (single) listOf(center) else listOf(left, center, right)
-            keys.forEach { key ->
-                val button = makeButton(key ?: "", if (key == KeyboardLayoutSpec.ARROW_TAB_KEY) 12f else 16f, 30)
-                if (key == KeyboardLayoutSpec.ARROW_TAB_KEY) {
-                    button.setOnClickListener { buzz(it); handleKey(KeyboardLayoutSpec.ARROW_TAB_KEY) }
-                }
-                else attachRepeat(button, key!!)
-                line.addView(button, LinearLayout.LayoutParams(0, vdp(30), 1f).apply {
-                    setMargins(dp(2), dp(1), dp(2), dp(1))
-                })
-            }
-            if (single) addSpacer(line, 1f)
-            cluster.addView(line, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, vdp(32)
-            ))
-        }
-        clusterRow(null, "↑", null)
-        clusterRow("←", KeyboardLayoutSpec.ARROW_TAB_KEY, "→")
-        clusterRow(null, "↓", null)
-        row.addView(cluster, LinearLayout.LayoutParams(0, vdp(96), 1f))
-        root.addView(row)
     }
 
     private fun addLetterRow(
