@@ -42,7 +42,6 @@ class ControlKeyboardService : InputMethodService() {
     private var symbolPage = 0
     private var programmingMode = false
     private var programmingToolsExpanded = false
-    private var oneHandMode = KeyboardLayoutSpec.ONE_HAND_MODE_OFF
 
     // browserMode: the target app is a web browser (e.g. Cloudflare's Monaco editor).
     // In that mode we send real Ctrl key events instead of context-menu actions,
@@ -89,7 +88,6 @@ class ControlKeyboardService : InputMethodService() {
     private lateinit var programmingPanel: LinearLayout
     private lateinit var programmingToolsRow: LinearLayout
     private var toolsToggleButton: Button? = null
-    private var oneHandButton: Button? = null
     private var keyboardContent: LinearLayout? = null
     private var topShiftButton: Button? = null
     private var symbolPageButton: Button? = null
@@ -270,8 +268,8 @@ class ControlKeyboardService : InputMethodService() {
         }
 
         // Shared toolbar stays in the same position in daily and programming modes.
-        // TOOLS appears only in programming mode; ONE cycles through left/right one-hand layouts.
-        addControlRow(root, listOf("LANG", "SHIFT", "😊", "</>", "TOOLS", "ONE"))
+        // TOOLS appears only in programming mode.
+        addControlRow(root, listOf("LANG", "SHIFT", "😊", "</>", "TOOLS"))
 
         // Advanced modifiers stay grouped near the top and collapsed until requested.
         programmingToolsRow = LinearLayout(this).apply {
@@ -337,7 +335,11 @@ class ControlKeyboardService : InputMethodService() {
             layoutDirection = View.LAYOUT_DIRECTION_LTR
             addView(
                 root,
-                FrameLayout.LayoutParams(oneHandWidth(), FrameLayout.LayoutParams.WRAP_CONTENT, oneHandGravity())
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.BOTTOM
+                )
             )
         }
 
@@ -369,7 +371,6 @@ class ControlKeyboardService : InputMethodService() {
             if (key == "PAGE") symbolPageButton = button
             if (key == "ALL") allButton = button
             if (key == "TOOLS") toolsToggleButton = button
-            if (key == "ONE") oneHandButton = button
 
             if (key in repeatKeys) {
                 attachRepeat(button, key)
@@ -380,7 +381,6 @@ class ControlKeyboardService : InputMethodService() {
                         "😊" -> showEmojiPicker(button)
                         "</>", "DAILY" -> toggleProgrammingMode(button)
                         "TOOLS" -> toggleProgrammingTools(button)
-                        "ONE" -> cycleOneHandMode(button)
                         else -> handleKey(key)
                     }
                 }
@@ -731,19 +731,6 @@ class ControlKeyboardService : InputMethodService() {
         if (::programmingToolsRow.isInitialized) {
             programmingToolsRow.visibility = if (programmingMode && programmingToolsExpanded) View.VISIBLE else View.GONE
         }
-        oneHandButton?.apply {
-            text = when (oneHandMode) {
-                KeyboardLayoutSpec.ONE_HAND_MODE_LEFT -> "◀"
-                KeyboardLayoutSpec.ONE_HAND_MODE_RIGHT -> "▶"
-                else -> "↔"
-            }
-            contentDescription = when (oneHandMode) {
-                KeyboardLayoutSpec.ONE_HAND_MODE_LEFT -> "لوحة المفاتيح بمحاذاة اليسار"
-                KeyboardLayoutSpec.ONE_HAND_MODE_RIGHT -> "لوحة المفاتيح بمحاذاة اليمين"
-                else -> "وضع الاستخدام بيد واحدة متوقف"
-            }
-        }
-        updateOneHandLayout()
     }
 
     private fun rebuildLetterRows() {
@@ -1095,37 +1082,6 @@ class ControlKeyboardService : InputMethodService() {
         programmingToolsExpanded = !programmingToolsExpanded
         buzz(v)
         updateKeyboard()
-    }
-
-    private fun cycleOneHandMode(v: View) {
-        oneHandMode = KeyboardLayoutSpec.nextOneHandMode(oneHandMode)
-        buzz(v)
-        updateKeyboard()
-    }
-
-    private fun oneHandWidth(): Int =
-        if (oneHandMode == KeyboardLayoutSpec.ONE_HAND_MODE_OFF) {
-            FrameLayout.LayoutParams.MATCH_PARENT
-        } else {
-            KeyboardLayoutSpec.oneHandWidth(resources.displayMetrics.widthPixels)
-        }
-
-    private fun oneHandGravity(): Int = Gravity.BOTTOM or when (oneHandMode) {
-        KeyboardLayoutSpec.ONE_HAND_MODE_LEFT -> Gravity.LEFT
-        KeyboardLayoutSpec.ONE_HAND_MODE_RIGHT -> Gravity.RIGHT
-        else -> Gravity.CENTER_HORIZONTAL
-    }
-
-    private fun updateOneHandLayout() {
-        val content = keyboardContent ?: return
-        val params = content.layoutParams as? FrameLayout.LayoutParams ?: return
-        val width = oneHandWidth()
-        val gravity = oneHandGravity()
-        if (params.width != width || params.gravity != gravity) {
-            params.width = width
-            params.gravity = gravity
-            content.layoutParams = params
-        }
     }
 
     private fun showEmojiPicker(anchor: View) {
