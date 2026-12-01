@@ -8,6 +8,9 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.graphics.Color
+import android.view.Gravity
+import android.view.View
 import android.provider.Settings
 import android.view.WindowInsets
 import android.view.inputmethod.InputMethodManager
@@ -49,16 +52,20 @@ class MainActivity : Activity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(28, 36, 28, 28)
+            setPadding(dp(28), dp(36), dp(28), dp(28))
         }
 
         val title = TextView(this).apply {
             text = "إعداد Control Keyboard"
             textSize = 25f
+            gravity = Gravity.START
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
         }
         status = TextView(this).apply {
             textSize = 18f
-            setPadding(0, 24, 0, 24)
+            gravity = Gravity.START
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            setPadding(0, dp(24), 0, dp(24))
         }
         enableButton = Button(this).apply {
             text = "1. تفعيل لوحة المفاتيح"
@@ -94,11 +101,22 @@ class MainActivity : Activity() {
             setOnClickListener { showPrivacyPolicy() }
         }
 
+        listOf(enableButton, defaultButton, clearLearnedButton, privacyButton).forEach(::styleActionButton)
+
         root.addView(title)
         root.addView(status)
         root.addView(enableButton)
         root.addView(defaultButton)
         root.addView(clearLearnedButton)
+        val privacyDivider = View(this).apply {
+            setBackgroundColor(Color.rgb(220, 220, 220))
+        }
+        root.addView(privacyDivider, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(1)
+        ).apply {
+            topMargin = dp(12)
+            bottomMargin = dp(8)
+        })
         root.addView(privacyButton)
 
         val scroll = ScrollView(this).apply { addView(root) }
@@ -119,6 +137,15 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (::status.isInitialized) refreshSetup()
+    }
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density + 0.5f).toInt()
+
+    private fun styleActionButton(button: Button) {
+        button.gravity = Gravity.CENTER_VERTICAL or Gravity.START
+        button.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+        button.setPadding(dp(16), dp(8), dp(16), dp(8))
     }
 
     private fun showPrivacyPolicy() {

@@ -15,6 +15,7 @@ import android.os.SystemClock
 import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
+import android.widget.FrameLayout
 import android.view.HapticFeedbackConstants
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
@@ -40,6 +41,8 @@ class ControlKeyboardService : InputMethodService() {
     private var numberPage = false
     private var symbolPage = 0
     private var programmingMode = false
+    private var programmingToolsExpanded = false
+    private var oneHandMode = KeyboardLayoutSpec.ONE_HAND_MODE_OFF
 
     // browserMode: the target app is a web browser (e.g. Cloudflare's Monaco editor).
     // In that mode we send real Ctrl key events instead of context-menu actions,
@@ -84,6 +87,10 @@ class ControlKeyboardService : InputMethodService() {
     private val languageButtons = mutableListOf<Button>()
     private lateinit var dailyPanel: LinearLayout
     private lateinit var programmingPanel: LinearLayout
+    private lateinit var programmingToolsRow: LinearLayout
+    private var toolsToggleButton: Button? = null
+    private var oneHandButton: Button? = null
+    private var keyboardContent: LinearLayout? = null
     private var topShiftButton: Button? = null
     private var symbolPageButton: Button? = null
     private var allButton: Button? = null
@@ -234,11 +241,10 @@ class ControlKeyboardService : InputMethodService() {
         lastActive.clear()
 
         val cfg = resources.configuration
-        vScale = when {
-            cfg.orientation == Configuration.ORIENTATION_LANDSCAPE -> 0.62f
-            cfg.screenHeightDp in 1..639 -> 0.86f
-            else -> 1f
-        }
+        vScale = KeyboardLayoutSpec.verticalScale(
+            isLandscape = cfg.orientation == Configuration.ORIENTATION_LANDSCAPE,
+            screenHeightDp = cfg.screenHeightDp
+        )
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -264,16 +270,22 @@ class ControlKeyboardService : InputMethodService() {
         }
 
         // Shared toolbar stays in the same position in daily and programming modes.
-        addControlRow(root, listOf("LANG", "SHIFT", "😊", "</>"))
+        // TOOLS appears only in programming mode; ONE cycles through left/right one-hand layouts.
+        addControlRow(root, listOf("LANG", "SHIFT", "😊", "</>", "TOOLS", "ONE"))
 
-        // Programming tools remain independent; the shared toolbar handles mode/language.
-        addControlRow(programmingPanel, listOf("ESC", "ALT", "CTRL"))
-        addControlRow(programmingPanel, listOf("HOME", "END", "DEL", "TAB"))
+        // Advanced modifiers stay grouped near the top and collapsed until requested.
+        programmingToolsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }
+        addControlRow(programmingToolsRow, listOf("ALT", "CTRL"))
+        programmingPanel.addView(programmingToolsRow)
+        addControlRow(programmingPanel, listOf("ESC", "HOME", "END", "DEL"))
         addArrowLanguageRow(programmingPanel)
         addControlRow(programmingPanel, listOf("LINE", "ALL", "COPY", "CUT", "PASTE", "REPL", "CLR"))
-        addControlRow(programmingPanel, listOf("(", ")", "{", "}", "[", "]", ";", ":", "'", "\""))
-        addControlRow(programmingPanel, listOf("=", "+", "-", "*", "/", "%", "!", "?", "&", "|"))
-        addControlRow(programmingPanel, listOf("<", ">", "_", "\\", "`", "~", "^", "#", "@", "$"))
+        KeyboardLayoutSpec.PROGRAMMING_SYMBOL_ROWS.forEach { keys ->
+            addControlRow(programmingPanel, keys, scrollable = true)
+        }
 
         lettersPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -319,13 +331,23 @@ class ControlKeyboardService : InputMethodService() {
         root.addView(dailyPanel)
         root.addView(programmingPanel)
 
+        keyboardContent = root
+        val frame = FrameLayout(this).apply {
+            setBackgroundColor(Color.rgb(30, 30, 30))
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            addView(
+                root,
+                FrameLayout.LayoutParams(oneHandWidth(), FrameLayout.LayoutParams.WRAP_CONTENT, oneHandGravity())
+            )
+        }
+
         updateKeyboard()
-        return root
+        return frame
     }
 
     // ---------------------------------------------------------------- building UI
 
-    private fun addControlRow(root: LinearLayout, keys: List<String>) {
+    private fun addControlRow(root: LinearLayout, keys: List<String>, scrollable: Boolean = false) {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -346,6 +368,8 @@ class ControlKeyboardService : InputMethodService() {
             }
             if (key == "PAGE") symbolPageButton = button
             if (key == "ALL") allButton = button
+            if (key == "TOOLS") toolsToggleButton = button
+            if (key == "ONE") oneHandButton = button
 
             if (key in repeatKeys) {
                 attachRepeat(button, key)
@@ -355,6 +379,8 @@ class ControlKeyboardService : InputMethodService() {
                     when (key) {
                         "😊" -> showEmojiPicker(button)
                         "</>", "DAILY" -> toggleProgrammingMode(button)
+                        "TOOLS" -> toggleProgrammingTools(button)
+                        "ONE" -> cycleOneHandMode(button)
                         else -> handleKey(key)
                     }
                 }
@@ -368,15 +394,42 @@ class ControlKeyboardService : InputMethodService() {
             }
 
             val keyWeight = if (key == "SPACE") 2.5f else 1f
-            row.addView(
-                button,
+            val params = if (scrollable) {
+                LinearLayout.LayoutParams(
+                    dp(KeyboardLayoutSpec.SYMBOL_KEY_WIDTH_DP), vdp(38)
+                ).apply {
+                    setMargins(dp(3), dp(2), dp(3), dp(2))
+                }
+            } else {
                 LinearLayout.LayoutParams(0, vdp(38), keyWeight).apply {
                     setMargins(dp(2), dp(2), dp(2), dp(2))
                 }
-            )
+            }
+            row.addView(button, params)
         }
 
-        root.addView(row)
+        if (scrollable) {
+            val scroll = HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                isFillViewport = false
+                overScrollMode = View.OVER_SCROLL_NEVER
+                layoutDirection = View.LAYOUT_DIRECTION_LTR
+                clipToPadding = false
+                setPadding(dp(2), 0, dp(2), 0)
+                addView(
+                    row,
+                    HorizontalScrollView.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    )
+                )
+            }
+            root.addView(scroll, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, vdp(38) + dp(4)
+            ))
+        } else {
+            root.addView(row)
+        }
     }
 
     // LANG on the far left; the four arrows form a cross around TAB.
@@ -402,8 +455,10 @@ class ControlKeyboardService : InputMethodService() {
             if (single) addSpacer(line, 1f)
             val keys = if (single) listOf(center) else listOf(left, center, right)
             keys.forEach { key ->
-                val button = makeButton(key ?: "", if (key == "TAB") 12f else 16f, 30)
-                if (key == "TAB") button.setOnClickListener { buzz(it); handleKey("TAB") }
+                val button = makeButton(key ?: "", if (key == KeyboardLayoutSpec.ARROW_TAB_KEY) 12f else 16f, 30)
+                if (key == KeyboardLayoutSpec.ARROW_TAB_KEY) {
+                    button.setOnClickListener { buzz(it); handleKey(KeyboardLayoutSpec.ARROW_TAB_KEY) }
+                }
                 else attachRepeat(button, key!!)
                 line.addView(button, LinearLayout.LayoutParams(0, vdp(30), 1f).apply {
                     setMargins(dp(2), dp(1), dp(2), dp(1))
@@ -415,7 +470,7 @@ class ControlKeyboardService : InputMethodService() {
             ))
         }
         clusterRow(null, "↑", null)
-        clusterRow("←", "TAB", "→")
+        clusterRow("←", KeyboardLayoutSpec.ARROW_TAB_KEY, "→")
         clusterRow(null, "↓", null)
         row.addView(cluster, LinearLayout.LayoutParams(0, vdp(96), 1f))
         root.addView(row)
@@ -502,27 +557,29 @@ class ControlKeyboardService : InputMethodService() {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_LTR
         }
-        listOf(".", "-", "*", "/").forEach { key ->
-            val button = makeButton(key, 20f, 44)
+        KeyboardLayoutSpec.CALCULATOR_OPERATIONS.forEach { key ->
+            val button = makeButton(key, 20f, 36)
             button.setOnClickListener { buzz(it); handleKey(key) }
             operations.addView(button, LinearLayout.LayoutParams(
-                0, vdp(44), 1f
+                0, vdp(36), 1f
             ).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) })
         }
-        operations.addView(Space(this), LinearLayout.LayoutParams(1, vdp(44)))
-        body.addView(operations, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        operations.addView(Space(this), LinearLayout.LayoutParams(1, vdp(36)))
+        body.addView(operations, LinearLayout.LayoutParams(
+            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+        ))
 
         val grid = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_LTR
         }
-        fun addGridRow(keys: List<String>) {
+        fun addGridRow(keys: List<String>, height: Int) {
             val line = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 layoutDirection = View.LAYOUT_DIRECTION_LTR
             }
             keys.forEach { key ->
-                val button = makeButton(key, 19f, 44)
+                val button = makeButton(key, 19f, height)
                 if (key == "⌫") {
                     button.contentDescription = "Backspace"
                     attachRepeat(button, "BACK")
@@ -539,17 +596,22 @@ class ControlKeyboardService : InputMethodService() {
                     }
                 }
                 line.addView(button, LinearLayout.LayoutParams(
-                    0, vdp(44), 1f
+                    0, vdp(height), 1f
                 ).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) })
             }
             grid.addView(line)
         }
-        addGridRow(listOf("1", "2", "3", "%"))
-        addGridRow(listOf("4", "5", "6", "⌫"))
-        addGridRow(listOf("7", "8", "9", "ENTER"))
-        addGridRow(listOf("ABC", ",", "0", "="))
-        addGridRow(listOf("!?#", "+"))
-        body.addView(grid, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 3f))
+        KeyboardLayoutSpec.CALCULATOR_ROWS.forEachIndexed { index, keys ->
+            val height = if (index == KeyboardLayoutSpec.CALCULATOR_ROWS.lastIndex) {
+                KeyboardLayoutSpec.CALCULATOR_BOTTOM_ROW_HEIGHT_DP
+            } else {
+                44
+            }
+            addGridRow(keys, height)
+        }
+        body.addView(grid, LinearLayout.LayoutParams(
+            0, LinearLayout.LayoutParams.WRAP_CONTENT, 3f
+        ))
         root.addView(body)
     }
 
@@ -658,6 +720,28 @@ class ControlKeyboardService : InputMethodService() {
             lettersPanel.visibility = if (numberPage) View.GONE else View.VISIBLE
             numbersPanel.visibility = if (numberPage) View.VISIBLE else View.GONE
         }
+
+        toolsToggleButton?.apply {
+            visibility = if (programmingMode) View.VISIBLE else View.GONE
+            text = if (programmingToolsExpanded) "TOOLS−" else "TOOLS+"
+            contentDescription = if (programmingToolsExpanded) "إخفاء أدوات البرمجة" else "إظهار أدوات البرمجة"
+        }
+        if (::programmingToolsRow.isInitialized) {
+            programmingToolsRow.visibility = if (programmingMode && programmingToolsExpanded) View.VISIBLE else View.GONE
+        }
+        oneHandButton?.apply {
+            text = when (oneHandMode) {
+                KeyboardLayoutSpec.ONE_HAND_MODE_LEFT -> "◀"
+                KeyboardLayoutSpec.ONE_HAND_MODE_RIGHT -> "▶"
+                else -> "↔"
+            }
+            contentDescription = when (oneHandMode) {
+                KeyboardLayoutSpec.ONE_HAND_MODE_LEFT -> "لوحة المفاتيح بمحاذاة اليسار"
+                KeyboardLayoutSpec.ONE_HAND_MODE_RIGHT -> "لوحة المفاتيح بمحاذاة اليمين"
+                else -> "وضع الاستخدام بيد واحدة متوقف"
+            }
+        }
+        updateOneHandLayout()
     }
 
     private fun rebuildLetterRows() {
@@ -999,9 +1083,47 @@ class ControlKeyboardService : InputMethodService() {
 
     private fun toggleProgrammingMode(v: View) {
         programmingMode = !programmingMode
+        if (!programmingMode) programmingToolsExpanded = false
         dismissPopup()
         buzz(v)
         updateKeyboard()
+    }
+
+    private fun toggleProgrammingTools(v: View) {
+        programmingToolsExpanded = !programmingToolsExpanded
+        buzz(v)
+        updateKeyboard()
+    }
+
+    private fun cycleOneHandMode(v: View) {
+        oneHandMode = KeyboardLayoutSpec.nextOneHandMode(oneHandMode)
+        buzz(v)
+        updateKeyboard()
+    }
+
+    private fun oneHandWidth(): Int =
+        if (oneHandMode == KeyboardLayoutSpec.ONE_HAND_MODE_OFF) {
+            FrameLayout.LayoutParams.MATCH_PARENT
+        } else {
+            KeyboardLayoutSpec.oneHandWidth(resources.displayMetrics.widthPixels)
+        }
+
+    private fun oneHandGravity(): Int = Gravity.BOTTOM or when (oneHandMode) {
+        KeyboardLayoutSpec.ONE_HAND_MODE_LEFT -> Gravity.LEFT
+        KeyboardLayoutSpec.ONE_HAND_MODE_RIGHT -> Gravity.RIGHT
+        else -> Gravity.CENTER_HORIZONTAL
+    }
+
+    private fun updateOneHandLayout() {
+        val content = keyboardContent ?: return
+        val params = content.layoutParams as? FrameLayout.LayoutParams ?: return
+        val width = oneHandWidth()
+        val gravity = oneHandGravity()
+        if (params.width != width || params.gravity != gravity) {
+            params.width = width
+            params.gravity = gravity
+            content.layoutParams = params
+        }
     }
 
     private fun showEmojiPicker(anchor: View) {
