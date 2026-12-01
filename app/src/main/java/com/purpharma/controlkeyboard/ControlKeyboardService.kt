@@ -107,7 +107,7 @@ class ControlKeyboardService : InputMethodService() {
     private val shiftMeta = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
     private val altMeta = KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON
 
-    private val repeatKeys = setOf("←", "→", "↑", "↓", "BACK", "DEL")
+    private val repeatKeys = setOf("←", "→", "↑", "↓", "BACK", "DEL", "⌫")
     private val suggestionTokenSplit = Regex("[\\s،؛؟,.!;:]+")
     private val learningTokenSplit = Regex("[^\\p{L}\\p{N}'\u2019]+")
 
@@ -277,9 +277,9 @@ class ControlKeyboardService : InputMethodService() {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
         }
-        addControlRow(programmingToolsRow, listOf("ALT", "CTRL", "SHIFT"))
+        addControlRow(programmingToolsRow, listOf("ALT", "CTRL", "SHIFT", "DEL"))
         programmingPanel.addView(programmingToolsRow)
-        addControlRow(programmingPanel, listOf("ESC", "HOME", "END", "DEL"))
+        addControlRow(programmingPanel, listOf("ESC", "HOME", "END", "⌫"))
         addControlRow(programmingPanel, KeyboardLayoutSpec.PROGRAMMING_ARROW_ROW)
         addControlRow(programmingPanel, listOf("LINE", "ALL", "COPY", "CUT", "PASTE", "REPL", "CLR"))
         KeyboardLayoutSpec.PROGRAMMING_SYMBOL_ROWS.forEach { keys ->
@@ -1280,7 +1280,7 @@ class ControlKeyboardService : InputMethodService() {
             "HOME" -> sendKey(ic, KeyEvent.KEYCODE_MOVE_HOME)
             "END" -> sendKey(ic, KeyEvent.KEYCODE_MOVE_END)
             "DEL" -> sendKey(ic, KeyEvent.KEYCODE_FORWARD_DEL)
-            "BACK" -> sendKey(ic, KeyEvent.KEYCODE_DEL)
+            "BACK", "⌫" -> sendKey(ic, KeyEvent.KEYCODE_DEL)
 
             "←" -> sendKey(ic, KeyEvent.KEYCODE_DPAD_LEFT)
             "→" -> sendKey(ic, KeyEvent.KEYCODE_DPAD_RIGHT)
