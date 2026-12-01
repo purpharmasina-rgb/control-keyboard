@@ -558,7 +558,7 @@ class ControlKeyboardService : InputMethodService() {
                     }
                 }
                 line.addView(button, LinearLayout.LayoutParams(
-                    0, LinearLayout.LayoutParams.MATCH_PARENT
+                    0, LinearLayout.LayoutParams.MATCH_PARENT, 1f
                 ).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) })
             }
             grid.addView(line, LinearLayout.LayoutParams(
