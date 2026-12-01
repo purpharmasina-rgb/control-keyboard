@@ -278,7 +278,7 @@ class ControlKeyboardService : InputMethodService() {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
         }
-        addControlRow(programmingToolsRow, listOf("ALT", "CTRL"))
+        addControlRow(programmingToolsRow, listOf("ALT", "CTRL", "SHIFT"))
         programmingPanel.addView(programmingToolsRow)
         addControlRow(programmingPanel, listOf("ESC", "HOME", "END", "DEL"))
         addArrowLanguageRow(programmingPanel)
@@ -361,7 +361,7 @@ class ControlKeyboardService : InputMethodService() {
             if (key in listOf("CTRL", "SHIFT", "ALT")) {
                 modifierButtons.getOrPut(key) { mutableListOf() }.add(button)
             }
-            if (key == "SHIFT") topShiftButton = button
+            if (key == "SHIFT" && topShiftButton == null) topShiftButton = button
             if (key == "LANG") {
                 languageButton = button
                 languageButtons.add(button)
@@ -720,6 +720,8 @@ class ControlKeyboardService : InputMethodService() {
             lettersPanel.visibility = if (numberPage) View.GONE else View.VISIBLE
             numbersPanel.visibility = if (numberPage) View.VISIBLE else View.GONE
         }
+
+        topShiftButton?.visibility = if (programmingMode) View.GONE else View.VISIBLE
 
         toolsToggleButton?.apply {
             visibility = if (programmingMode) View.VISIBLE else View.GONE
