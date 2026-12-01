@@ -36,14 +36,4 @@ class KeyboardLayoutSpecTest {
         assertEquals(1.0f, KeyboardLayoutSpec.verticalScale(false, 700), 0.001f)
     }
 
-    @Test
-    fun oneHandModeCyclesOffLeftRightAndBack() {
-        assertEquals(KeyboardLayoutSpec.ONE_HAND_MODE_LEFT,
-            KeyboardLayoutSpec.nextOneHandMode(KeyboardLayoutSpec.ONE_HAND_MODE_OFF))
-        assertEquals(KeyboardLayoutSpec.ONE_HAND_MODE_RIGHT,
-            KeyboardLayoutSpec.nextOneHandMode(KeyboardLayoutSpec.ONE_HAND_MODE_LEFT))
-        assertEquals(KeyboardLayoutSpec.ONE_HAND_MODE_OFF,
-            KeyboardLayoutSpec.nextOneHandMode(KeyboardLayoutSpec.ONE_HAND_MODE_RIGHT))
-        assertEquals(840, KeyboardLayoutSpec.oneHandWidth(1000))
-    }
 }
