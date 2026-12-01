@@ -13,6 +13,11 @@ class KeyboardLayoutSpecTest {
     }
 
     @Test
+    fun programmingArrowRowIsCompactAndRetainsTab() {
+        assertEquals(listOf("↑", "←", "↓", "→", "TAB"), KeyboardLayoutSpec.PROGRAMMING_ARROW_ROW)
+    }
+
+    @Test
     fun programmingSymbolRowsAreScrollableSizedRows() {
         assertEquals(3, KeyboardLayoutSpec.PROGRAMMING_SYMBOL_ROWS.size)
         assertTrue(KeyboardLayoutSpec.PROGRAMMING_SYMBOL_ROWS.all { it.size == 10 })
