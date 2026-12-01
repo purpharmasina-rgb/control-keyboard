@@ -10,6 +10,7 @@ internal object KeyboardLayoutSpec {
     const val ARROW_TAB_KEY = "TAB"
 
     val PROGRAMMING_NAVIGATION_KEYS = listOf("HOME", "END", "DEL")
+    val PROGRAMMING_ARROW_ROW = listOf("↑", "←", "↓", "→", "TAB")
 
     val PROGRAMMING_SYMBOL_ROWS = listOf(
         listOf("(", ")", "{", "}", "[", "]", ";", ":", "'", "\""),
