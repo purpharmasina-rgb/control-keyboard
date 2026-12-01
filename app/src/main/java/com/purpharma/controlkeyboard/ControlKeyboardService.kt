@@ -418,7 +418,7 @@ class ControlKeyboardService : InputMethodService() {
                 setPadding(dp(2), 0, dp(2), 0)
                 addView(
                     row,
-                    HorizontalScrollView.LayoutParams(
+                    FrameLayout.LayoutParams(
                         LinearLayout.LayoutParams.WRAP_CONTENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT
                     )
