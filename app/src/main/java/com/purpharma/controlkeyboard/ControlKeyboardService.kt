@@ -326,9 +326,15 @@ class ControlKeyboardService : InputMethodService() {
         rebuildNumberRows()
 
         dailyPanel.addView(lettersPanel)
-        dailyPanel.addView(numbersPanel)
-        root.addView(dailyPanel)
-        root.addView(programmingPanel)
+        dailyPanel.addView(numbersPanel, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT
+        ))
+        root.addView(dailyPanel, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+        root.addView(programmingPanel, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
 
         keyboardContent = root
         val frame = FrameLayout(this).apply {
@@ -338,7 +344,7 @@ class ControlKeyboardService : InputMethodService() {
                 root,
                 FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT,
                     Gravity.BOTTOM
                 )
             )
@@ -518,12 +524,11 @@ class ControlKeyboardService : InputMethodService() {
             val button = makeButton(key, 20f, 36)
             button.setOnClickListener { buzz(it); handleKey(key) }
             operations.addView(button, LinearLayout.LayoutParams(
-                0, vdp(36), 1f
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
             ).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) })
         }
-        operations.addView(Space(this), LinearLayout.LayoutParams(1, vdp(36)))
         body.addView(operations, LinearLayout.LayoutParams(
-            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+            0, LinearLayout.LayoutParams.MATCH_PARENT, 1f
         ))
 
         val grid = LinearLayout(this).apply {
@@ -553,23 +558,20 @@ class ControlKeyboardService : InputMethodService() {
                     }
                 }
                 line.addView(button, LinearLayout.LayoutParams(
-                    0, vdp(height), 1f
+                    0, LinearLayout.LayoutParams.MATCH_PARENT
                 ).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) })
             }
-            grid.addView(line)
+            grid.addView(line, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+            ))
         }
-        KeyboardLayoutSpec.CALCULATOR_ROWS.forEachIndexed { index, keys ->
-            val height = if (index == KeyboardLayoutSpec.CALCULATOR_ROWS.lastIndex) {
-                KeyboardLayoutSpec.CALCULATOR_BOTTOM_ROW_HEIGHT_DP
-            } else {
-                44
-            }
-            addGridRow(keys, height)
-        }
+        KeyboardLayoutSpec.CALCULATOR_ROWS.forEach { keys -> addGridRow(keys, 44) }
         body.addView(grid, LinearLayout.LayoutParams(
-            0, LinearLayout.LayoutParams.WRAP_CONTENT, 3f
+            0, LinearLayout.LayoutParams.MATCH_PARENT, 3f
         ))
-        root.addView(body)
+        root.addView(body, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT
+        ))
     }
 
     private fun addNumberRow(root: LinearLayout, keys: List<String>) {
