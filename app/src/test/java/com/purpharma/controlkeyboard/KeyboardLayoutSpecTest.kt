@@ -13,8 +13,10 @@ class KeyboardLayoutSpecTest {
     }
 
     @Test
-    fun programmingArrowRowIsCompactAndRetainsTab() {
+    fun programmingArrowRowIsCompactAndRetainsExactlyOneTab() {
         assertEquals(listOf("↑", "←", "↓", "→", "TAB"), KeyboardLayoutSpec.PROGRAMMING_ARROW_ROW)
+        assertEquals(1, KeyboardLayoutSpec.PROGRAMMING_ARROW_ROW.count { it == "TAB" })
+        assertFalse(KeyboardLayoutSpec.PROGRAMMING_NAVIGATION_KEYS.contains("TAB"))
     }
 
     @Test
@@ -22,6 +24,9 @@ class KeyboardLayoutSpecTest {
         assertEquals(3, KeyboardLayoutSpec.PROGRAMMING_SYMBOL_ROWS.size)
         assertTrue(KeyboardLayoutSpec.PROGRAMMING_SYMBOL_ROWS.all { it.size == 10 })
         assertEquals(48, KeyboardLayoutSpec.SYMBOL_KEY_WIDTH_DP)
+        val allSymbols = KeyboardLayoutSpec.PROGRAMMING_SYMBOL_ROWS.flatten()
+        assertEquals(30, allSymbols.size)
+        assertEquals(allSymbols.size, allSymbols.distinct().size)
     }
 
     @Test
