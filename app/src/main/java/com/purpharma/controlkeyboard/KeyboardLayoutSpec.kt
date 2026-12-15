@@ -27,6 +27,10 @@ internal object KeyboardLayoutSpec {
 
     val CALCULATOR_OPERATIONS = listOf(".", "-", "*", "/", "+")
 
+    /** Fixed touch height for the calculator's bottom action row; other rows share remaining space. */
+    fun calculatorRowHeightDp(index: Int): Int =
+        if (index == CALCULATOR_ROWS.lastIndex) CALCULATOR_BOTTOM_ROW_HEIGHT_DP else 0
+
     fun verticalScale(isLandscape: Boolean, screenHeightDp: Int): Float = when {
         isLandscape -> 0.62f
         screenHeightDp in 1..639 -> 0.86f
