@@ -35,6 +35,9 @@ class KeyboardLayoutSpecTest {
         assertEquals(10, ('0'..'9').count { digit -> keys.count { it == digit.toString() } == 1 })
         assertEquals(listOf("ABC", "!?#", ",", "0", "ENTER"), KeyboardLayoutSpec.CALCULATOR_ROWS.last())
         assertEquals(48, KeyboardLayoutSpec.CALCULATOR_BOTTOM_ROW_HEIGHT_DP)
+        assertEquals(0, KeyboardLayoutSpec.calculatorRowHeightDp(0))
+        assertEquals(0, KeyboardLayoutSpec.calculatorRowHeightDp(2))
+        assertEquals(48, KeyboardLayoutSpec.calculatorRowHeightDp(KeyboardLayoutSpec.CALCULATOR_ROWS.lastIndex))
         assertTrue(KeyboardLayoutSpec.CALCULATOR_OPERATIONS.containsAll(listOf(".", "-", "*", "/", "+")))
         assertTrue(keys.contains("="))
     }
