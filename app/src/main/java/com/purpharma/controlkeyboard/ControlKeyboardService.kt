@@ -565,7 +565,20 @@ class ControlKeyboardService : InputMethodService() {
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
             ))
         }
-        KeyboardLayoutSpec.CALCULATOR_ROWS.forEach { keys -> addGridRow(keys, 44) }
+        KeyboardLayoutSpec.CALCULATOR_ROWS.forEachIndexed { index, keys ->
+            addGridRow(keys, 44)
+            val row = grid.getChildAt(grid.childCount - 1)
+            if (KeyboardLayoutSpec.calculatorRowHeightDp(index) > 0) {
+                row.layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    dp(KeyboardLayoutSpec.calculatorRowHeightDp(index))
+                )
+            } else {
+                row.layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+                )
+            }
+        }
         body.addView(grid, LinearLayout.LayoutParams(
             0, LinearLayout.LayoutParams.MATCH_PARENT, 3f
         ))
