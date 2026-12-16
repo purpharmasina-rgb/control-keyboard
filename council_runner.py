@@ -51,7 +51,8 @@ STANCE_LABELS = {
     STANCE_UNKNOWN: "لم يحدد موقفه",
 }
 
-# كل موديلات OpenRouter هنا مجانية صراحةً.
+# كل معرّفات الموديلات هنا مأخوذة من قائمة OpenRouter الحية للموديلات المجانية
+# (https://openrouter.ai/api/v1/models، الموديلات المنتهية بـ :free) وقت بناء هذه النسخة.
 ROLES: List[Dict[str, Any]] = [
     {
         "key": "architect",
@@ -59,10 +60,9 @@ ROLES: List[Dict[str, Any]] = [
         "instruction": "اكتشف فرصة ابتكار كبيرة، وصغ تجربة استخدام مختلفة وقابلة للتطبيق.",
         "models": [
             "nvidia/nemotron-3-ultra-550b-a55b:free",
-            "nvidia/nemotron-3.5-lightning:free",
+            "z-ai/glm-5.3:free",
+            "google/gemma-4-31b-it:free",
             "nvidia/nemotron-3.5-super-vl:free",
-            "particle-ai/particle-1:free",
-            "openrouter/free",
         ],
     },
     {
@@ -71,10 +71,9 @@ ROLES: List[Dict[str, Any]] = [
         "instruction": "حوّل الفكرة إلى بنية تقنية، وحدد المكونات والبيانات والخصوصية والمخاطر وخطة بناء واقعية.",
         "models": [
             "nvidia/nemotron-3.5-lightning:free",
-            "baidu/ernie-5.5-flash-preview:free",
-            "recursive/flint-v1.0:free",
-            "particle-ai/particle-1:free",
-            "openrouter/free",
+            "google/gemma-4-26b-a4b-it:free",
+            "recursive/flint-v1.1:free",
+            "nvidia/nemotron-3.5-super-vl:free",
         ],
     },
     {
@@ -82,12 +81,10 @@ ROLES: List[Dict[str, Any]] = [
         "role": "استراتيجي المنتج وناقد السيناريوهات",
         "instruction": "اختبر الفكرة ضد الاستخدام الحقيقي والمنافسة والقيود، ثم اقترح خطة MVP ومقاييس نجاح.",
         "models": [
-            "inclusionai/ling-3.2-flash:free",
             "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
-            "particle-ai/particle-1:free",
-            "nvidia/nemotron-3.5-super-vl:free",
-            "recursive/flint-v1.0:free",
-            "openrouter/free",
+            "google/gemma-4-31b-it:free",
+            "z-ai/glm-5.3:free",
+            "nvidia/nemotron-3.5-lightning:free",
         ],
     },
 ]
@@ -98,11 +95,10 @@ JUDGE: Dict[str, Any] = {
     "instruction": "اقرأ كل الآراء والردود، واحكم على الحجج بمعيار الحكم المذكور فقط.",
     "models": [
         "nvidia/nemotron-3-ultra-550b-a55b:free",
+        "z-ai/glm-5.3:free",
+        "google/gemma-4-31b-it:free",
         "nvidia/nemotron-3.5-super-vl:free",
-        "inclusionai/ling-3.2-flash:free",
-        "baidu/ernie-5.5-flash-preview:free",
-        "particle-ai/particle-1:free",
-        "openrouter/free",
+        "nvidia/nemotron-3.5-lightning:free",
     ],
 }
 
@@ -531,34 +527,46 @@ def ask_role(
     backend: Any,
     config: Dict[str, Any],
     prompt: str,
-    used_models: set,
+    taken_models: set,
     stage: str,
     min_chars: int,
     min_arabic: int,
     log=print,
     sleep=time.sleep,
+    avoid_models: Sequence[str] = (),
 ) -> Tuple[str, str, str]:
+    """يجرّب موديلات الدور بالترتيب.
+
+    taken_models: موديلات استُخدمت في الجولة نفسها؛ لا نكررها داخل الجولة الواحدة
+    حتى يبقى كل عضو صوتًا مستقلًا. العضو نفسه يجوز أن يحتفظ بموديله بين الجولتين.
+    avoid_models: موديلات نفضّل ألا يستخدمها هذا الدور (الحكم يتجنب موديلات الأعضاء).
+    """
     errors: List[str] = []
-    for model_id in config["models"]:
-        if model_id != "openrouter/free" and model_id in used_models:
-            continue
+    pool = [m for m in config["models"] if m not in taken_models]
+    preferred = [m for m in pool if m not in avoid_models] or pool
+    for model_id in preferred:
+        budget = 1400 if stage == STAGE_REBUTTAL else 1600
         for attempt in range(2):
             meta = {
                 "stage": stage,
                 "role_key": config["key"],
                 "role": config["role"],
-                "max_tokens": 1400 if stage != STAGE_REBUTTAL else 900,
+                "max_tokens": budget,
             }
             text, served_model, error = backend.complete_once(model_id, prompt, meta)
-            if text and served_model not in used_models:
+            if text and served_model not in taken_models:
                 problem = validate_text(text, min_chars, min_arabic)
                 if not problem:
                     log(f"PASS | {stage} | {config['role']} | {served_model}", flush=True)
                     return text.strip(), served_model, ""
                 error = problem
             elif text:
-                error = f"Duplicate served model rejected: {served_model}"
+                error = f"Duplicate served model in this stage rejected: {served_model}"
             errors.append(f"{model_id}: {error}")
+            if "truncated" in str(error).lower() and attempt == 0:
+                # بعض الموديلات تصرف الميزانية على تفكير مخفي؛ نعيد بميزانية أكبر.
+                budget = 3000
+                continue
             if "429" in str(error) and attempt == 0:
                 sleep(3)
                 continue
@@ -575,21 +583,22 @@ def run_council(
     sleep=time.sleep,
 ) -> CouncilRun:
     run = CouncilRun()
-    used_models: set = set()
+    stage_models: set = set()
 
-    # 1) الجولة العمياء: لا أحد يرى أحدًا.
+    # 1) الجولة العمياء: لا أحد يرى أحدًا، وكل عضو بصوت موديل مختلف داخل الجولة.
     for role_cfg in roles:
         prompt = build_blind_prompt(cfg, role_cfg)
         text, model, error = ask_role(
-            backend, role_cfg, prompt, used_models, STAGE_BLIND, 120, 40, log, sleep
+            backend, role_cfg, prompt, stage_models, STAGE_BLIND, 120, 40, log, sleep
         )
         if text:
-            used_models.add(model)
+            stage_models.add(model)
         run.blind.append(
             StageResult(STAGE_BLIND, role_cfg["key"], role_cfg["role"], model, text, error=error)
         )
 
     # 2) جولة الرد: كل عضو يرى رأيه ورأي الآخرين في الجولة الأولى فقط.
+    rebuttal_models: set = set()
     for role_cfg, own in zip(roles, run.blind):
         if not own.text:
             run.rebuttals.append(
@@ -604,10 +613,10 @@ def run_council(
         others = [item for item in run.blind if item.role_key != role_cfg["key"] and item.text]
         prompt = build_rebuttal_prompt(cfg, role_cfg, own, others)
         text, model, error = ask_role(
-            backend, role_cfg, prompt, used_models, STAGE_REBUTTAL, 60, 20, log, sleep
+            backend, role_cfg, prompt, rebuttal_models, STAGE_REBUTTAL, 60, 20, log, sleep
         )
         if text:
-            used_models.add(model)
+            rebuttal_models.add(model)
         run.rebuttals.append(
             StageResult(
                 STAGE_REBUTTAL,
@@ -625,8 +634,20 @@ def run_council(
     rebuttal_ok = [item for item in run.rebuttals if item.text]
     if len(blind_ok) >= 2 and rebuttal_ok:
         prompt = build_verdict_prompt(cfg, run.blind, run.rebuttals)
+        member_models = {
+            item.model for item in list(run.blind) + list(run.rebuttals) if item.model
+        }
         text, model, error = ask_role(
-            backend, judge, prompt, used_models, STAGE_VERDICT, 200, 60, log, sleep
+            backend,
+            judge,
+            prompt,
+            set(),
+            STAGE_VERDICT,
+            200,
+            60,
+            log,
+            sleep,
+            avoid_models=sorted(member_models),
         )
         run.verdict = StageResult(
             STAGE_VERDICT, judge["key"], judge["role"], model, text, error=error
