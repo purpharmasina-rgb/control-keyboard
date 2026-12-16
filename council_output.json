@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-16T13:48:07+00:00",
+  "generated_at": "2026-12-16T13:54:32+00:00",
   "backend": "openrouter",
   "complete": false,
   "question": "ليه الطيارة الورقية بتطير والطوبة لأ؟ اشرح بالفيزياء سبب الفرق في السلوك في الهوا، وحدد العوامل اللي بتفرق فعلًا، وقرار واحد واضح: إيه أهم عامل واحد يفسر الفرق؟",
@@ -12,9 +12,9 @@
       "stage": "blind",
       "role_key": "architect",
       "role": "المعماري الإبداعي وتجربة المستخدم",
-      "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+      "model": "nvidia/nemotron-3.5-super-vl:free",
       "stance": null,
-      "text": "**القرار:** العامل الحاسم هو **نسبة مساحة السطح إلى الكتلة (الحمل الجناحي)**، التي تحدد قدرة الجسم على توليد قوة رفع ومقاومة هواء تتغلب على وزنه.\n\n**الحجة 1 (معايير 1، 2، 4):** الطيارة الورقية تطير لأنها صُممت بسطح مسطح كبير (مساحة ~0.04 م²) وكتلة ضئيلة (~5 جم)، مما يعطي حملًا جناحيًا منخفضًا جدًا (~1.2 نيوتن/م²). عند رميها، ينحرف الهواء لأسفل عن سطحها المائل (زاوية هجوم)، فيولد قوة رد فعل لأعلى (رفع ديناميكي) وقوة سحب كبيرة للخلف. لأن كتلتها صغيرة، فإن التسارع الناتج عن هذه القوى (قوة/كتلة) كافٍ لإبطاء سقوطها وتحويل المسار لأمام. الطوبة ذات الكتلة الكبيرة (~2.5 كجم) والسطح الصغير (~0.01 م²) تحمل حملًا جناحيًا هائلاً (~2500 نيوتن/م²)؛ القوى الهوائية عليها تصبح مهملة نسبة لوزنها، فتسقط سقوطًا حرًا تقريبًا.\n\n**الحجة 2 (معايير 3، 5، 6):** \"الخفة\" وحدها لا تطير؛ ورقة مطوية ككرة تسقط بسرعة رغم خفتها لأن مساحتها انكمشت فزادت سرعتها الطرفية. الطيارة لا تطير بجناح إيروديناميكي حقيقي (لا يوجد انحناء يولد دورة)، بل تعتمد على **انحراف الهواء النيوتوني** (مسطح مائل يدفع الهواء لأسفل) ومقاومة الضغط. الفرق الجوهري ليس الوزن، بل **هندسة توزيع الكتلة على المساحة**.\n\n**الاعتراض الأقوى:** \"الطيارة تطير لأن شكلها انسيابي يقلل المقاومة\".\n**الرد:** الطيارة الورقية *ليست* انسيابية (معامل سحب Cd ~1.2-2.0)، بل مسطحة وعالية السحب. انسيابية الطوبة أفضل نسبيًا. الطيران هنا ناتج عن *استغلال* السحب والرفع الناتج عن المساحة الكبيرة، لا تقليل السحب."
+      "text": "القرار: الطيارة الورقية تطير لأن شكلها المسطح يخلق رفعًا هوائيًا كافٍ لمقاومة وزنها، بينما الطوبة لا ترفع لأن كتلتها كبيرة مقارنة بمساحة سطحها، وليس لأن الطيارة «أخف».\n\nالحجة الأولى: عندما تتحرك الطيارة في الهواء، ينحرف تيار الهواء لأسفل عند حافتها، فتُولد قوة رفع لأعلى بسبب فرق الضغط وزاوية الهجوم. الطيارة الورقية تمتلك مساحة سطح واسعة بالنسبة لوزنها الخفيف، لذا الرفع يتغلب على الجاذبية. أما الطوبة فمساحتها صغيرة بالنسبة لكتلتها، فلا ينتج رفع كافٍ.\n\nالحجة الثانية: المقاومة الهوائية تبطئ الطيارة تدريجيًا، لكنها لا تمنع الرفع الأولي؛ الطيارة لا تحلق مثل طائرة بمحرك، بل تنزلق وتتباطأ حتى تسقط. الطوبة تسقط بسرعة لأن جاذبيتها تفوق أي مقاومة هوائية أو رفع ضئيل.\n\nأقوى اعتراض: قد يقال إن الطيارة تطير لأنها خفيفة. الرد: الخفة وحدها لا تطير؛ ورقة مcrumpled ثقيلة نسبيًا لمساحتها تسقط مثل الطوبة تقريبًا. الحاكم هو نسبة الرفع إلى الوزن، وليس الوزن بمفرده."
     },
     {
       "order": 2,
@@ -23,7 +23,7 @@
       "role": "كبير المهندسين ومراجع المعمارية",
       "model": "nvidia/nemotron-3.5-lightning:free",
       "stance": null,
-      "text": "قرار: الفرق في السلوك بين الطيارة الورقية والطوبة يعود بشكل أساسي إلى نسبة الرفع إلى الوزن، وليس الخفة المطلقة.\n\nالحجة الأولى: الطيارة الورقية تمتلك مساحة سطح واسعة وانحرافًا في المقدمة (زاوية هجوم)، مما يولد ضغطًا أعلى أسفل السطح وأعلى منه، مما ينتج عنه قوة رفع (Lift) توازن قوة الجاذبية. الطوبة ذات سطح أملس وحاد، لذا تصطدم بالهواء بقوة مقاومة (Drag) كبيرة ولا تولد رفعًا ذا قيمة تذكر، مما يجعلها تسقط بسرعة.\n\nالحجة الثانية: الوزن وحده لا يحدد المصير؛ فالطيارة قد تكون أخف من الطوبة، لكن إذا كانت مقاومتها عالية أو lacking surface area، فلن تطير. الطيران يحدث عندما تكون قوة الرفع أكبر من الوزن، ومقاومة الهواء أقل من الدفع المتوفر. الطوبة كتلتها كبيرة بالنسبة لمساحتها السطحية، بينما الطيارة العكس، مما يجعل نسبة الرفع إلى الوزن لصالح الطيارة.\n\nأقوى اعتراض: قد يرى البعض أن الطيارة تطير لأنها \"أخف\" من الطوبة.\nرد: الخفة وحدها لا تطير الأشياء، فالطوبة لو صنعت من الفلين (أخف من الهواء) ستصعد، لكنها لن \"تطير\" في الهواء بفعل قوى الديناميكا الهوائية كطيارة، لأن الطيران يتطلب تفاعلًا مع الهواء عبر الشكل والحركة، وليس مجرد انخفاض الكثافة."
+      "text": "قرار: الطيران ممكن عندما يتجاوز الرفع وزن الجسم، والمقاومة لا تمنع الحركة إذا وفرت القوة الدافعة طاقة كافية. الفرق الجوهري بين الطيارة الورقية والطوبة يكمن في الهندسة الشكلية وليس في الوزن alone، فالطيارة مصممة لخلق فرق ضغط عبر سطحها المائل (زاوية الهجوم)، بينما الطوبة كتلة صلبة ذات سطح صغير وزاوية هجوم صفرية بالنسبة للهواء المتحرك.\n\nحجتان:\n1. **الرفع الديناميكي:** الطيارة الورقية بسطحها المسطح المائل تواجه الهواء فتحدث قوة رفع بسبب فرق الضغط بين السطح العلوي والمنخفض، بينما الطوبة ذات السطح الصغير والزوايا العمودية لا تخلق هذا الفرق، بل تمتص طاقة الهواء (مقاومة) فتتباطأ بسرعة.\n2. **نسبة الرفع للوزن:** حتى لو كانت الطيارة أثقل من الطوبة، يمكنها الطيران إذا أنتجت قوة رفع أكبر من وزنها، whereas الطوبة وزنها كبير جداً مقارنة بمساحتها السطحية، مما يجعل أي قوة رفع تنتج عنها ضئيلة جداً مقارنة بوزنها، فتسقط فور إطلاقها.\n\nأقوى اعتراض: البعض قد يرى أن الطيارة تطير لأنها \"أخف\" من الطوبة.\nرد: هذه إجابة ضعيفة؛ الخفة وحدها لا تطير شيئاً، فالطائرة الثقيلة يمكنها الطيران إذا أنتجت رفعاً كافياً، والطوبة لو كانت خفيفة جداً لكنها ذات شكل غير مناسب للهواء لstill تسقط بسبب الجاذبية دون مقاومة هوائية فعالة."
     },
     {
       "order": 3,
@@ -32,7 +32,7 @@
       "role": "استراتيجي المنتج وناقد السيناريوهات",
       "model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
       "stance": null,
-      "text": "الطَائِرَة الورقية تطير لأن شكلها (سطحها المسطح والزاوية المعقّبة) يخلق فرق ضغط بين السطح العلوي والسفلي، مما يولّد رفعًا يُعوض سحب الهواء، بينما الطوبة، بكونها كثيفة وحجمها صغير نسبيًا مقارنةً بسطحها، لا تُنتج رفعًا كافيًا؛ لذا لا يطير. أهم عامل يفسّر الفرق هو نسبة الرفع إلى الوزن، حيث إن الطيارة خفيفة الوزن مقارنةً بمساحتها السطحية التي تستقبل الهواء، بينما الطوبة ثقيلة بالنسبة لسطحها القليل.  \nالحجتان: (1) تفسير الرفع والمقاومة يوضح كيف أن زاوية الهجوم والسطح المنحني للطَائِرَة يخلقان فرق ضغط يُولّد رفعًا، بينما الطوبة لا تُنتج فرق ضغط يُذكر. (2) الوزن وحده غير كافٍ؛ فالأهم هو الرفع/الوزن، وهو ما يفسّر أن الطَائِرَة أخفّ من حيث الوزن الفعّال (نسبة الرفع) وليس فقط الوزن الفعلي.  \nأقوى اعتراض: قد يُقال إن الطَائِرَة تطير لأن وزنها خفيف، وهذا يُغفل أن الخفة وحدها لا تفسر الرفع.  \nالرد: الخفة لا تخلق رفعًا؛ ما يهم هو أن رفع الطَائِرَة exceeds وزنها بسبب توزّع الهواء حول شكلها، بينما الطوبة لا تحقق هذا الشرط."
+      "text": "الطَائِرَة الورقية تطير لأن شكلها (سطحها المسطح والزاوية المعقّبة) يخلق فرق ضغط بين السطح العلوي والسفلي، مما يولّد رفعًا يُعوّض وزنًا خفيفًا مقارنةً بمقاومة الهوا. الطوبة، رغم أنها أخف من بعض الطائرات، تملك وزنًا أكبر نسبيًا على سطحها الصغير، ولا يُنتج رفعًا كافيًا، لذا تسقط. **أهم عامل يفسر الفرق: نسبة الرفع إلى الوزن (الرفع الناتج عن الشكل) مقارنةً بمقاومة الهوا إلى الوزن.**  \nالحجتان: (1) الطيارة تُنتج رفعًا ديناميكيًا بفضل شكلها الانسيابي، بينما الطوبة لا تُنتج رفعًا يُذكر؛ (2) وزن الطوبة أكبر نسبيًا على سطحها، فالمقاومة تسيطر على حركتها.  \nأقوى اعتراض: «الطَائِرَة أخف، لذا تطير»؛ رد: الخفة وحدها لا تفسر unless يفسّر أثرها على رفع/مقاومة، وهو غير كافٍ وفق المعيار 5."
     },
     {
       "order": 4,
@@ -41,7 +41,25 @@
       "role": "المعماري الإبداعي وتجربة المستخدم",
       "model": "nvidia/nemotron-3.5-super-vl:free",
       "stance": "held",
-      "text": "الموقف: تمسكت برأيي.\n\nأقوى نقطة عند كبير المهندسين هي الربط بين زاوية الهجوم وتوليد الرفع عبر فرق الضغط، وهو وصف صحيح لسلوك الطيارة. وأقوى نقطة عند استراتيجي المنتج هي تأكيده أن الخفة وحدها لا تخلق رفعًا، بل تفاعل الشكل مع الهواء.\n\nلم أغير رأيي لأن أقوى اعتراض وُجّه إليّ هو الادعاء بأن الطيارة تطير بسبب كونها \"انسيابية وتقلل المقاومة\"، وهذا غير صحيح فيزيائيًا؛ الطيارة الورقية مسطحة وعالية السحب (معامل سحب Cd تقريبيًا 1.2-2.0)، unlike الطوبة الأكثر انسيابية نسبيًا. الطيران هنا ناتج عن استغلال السحب والرفع الديناميكي الناتج عن انحراف الهواء لأسفل، وليس عن تقليل المقاومة.\n\nالقرار الحاسم يبقى نسبة مساحة السطح إلى الكتلة (الحمل الجناحي)، التي تحدد ما إذا كانت القوى الهوائية قادرة على مواجهة الوزن وإبطاء السقوط. الطوبة كتلتها كبيرة مقارنة بسطحها، لذا القوى الهوائية عليها مهملة وتسقط سقوطًا حرًا تقريبًا."
+      "text": "الموقف: تمسكت برأيي.\n\nأقوى نقطة عند كبير المهندسين هي الربط بين زاوية الهجوم وفرق الضغط، وعند استراتيجي المنتج التركيز على نسبة الرفع إلى الوزن كمقياس حاكم. لم أحرك موقفي لأن كلا العضوين يتفقان مع تحليلي الأساسي: الشكل والمساحة النسبية هما العاملان الحاسمان، وليس الخفة وحدها.\n\nأقوى اعتراض وُجّه إليّ هو الادعاء بأن الطيارة تطير لأنها «أخف». أرد عليه بأن الخفة وحدها لا تفسر الطيران؛ ورقة مcrumpled خفيفة قد تسقط بسرعة قريبة من الطوبة بسبب ضعف الرفع بالنسبة لمساحتها. الحاكم هو توازن القوى: الرفع الديناميكي الناتج عن شكل الطيارة وزاوية هجومها مقابل وزنها، مع مراعاة مقاومة الهواء التي تبطئها تدريجيًا. الطيارة لا تحلق مثل طائرة حقيقية بمحرك وجناح إيروديناميكي، بل تنزلق brevemente ثم تسقط عندما تنخفض سرعتها ويضعف الرفع. الطوبة، بكتلتها الكبيرة مقارنة بمساحتها السطحية الصغيرة، لا تنتج رفعًا كافيًا لمقاومة جاذبيتها، لذا تسقط فورًا. الأهم هو نسبة الرفع إلى الوزن، وليس الوزن بمفرده."
+    },
+    {
+      "order": 5,
+      "stage": "rebuttal",
+      "role_key": "engineer",
+      "role": "كبير المهندسين ومراجع المعمارية",
+      "model": "nvidia/nemotron-3.5-lightning:free",
+      "stance": "held",
+      "text": "الموقف: تمسكت برأيي\n\nرأى الأعضاء أن الفرق الجوهري يكمن في \"نسبة الرفع للوزن\" و\"الهندسة الشكلية\". strongest objection centered on the claim that paper airplanes fly simply because they are \"lighter\". While I acknowledge that weight is a factor, I maintain that it is not the primary or sole determinant. A heavy glider can fly if its shape generates sufficient lift; conversely, a light object with poor aerodynamics (like a crumpled paper ball or a brick) will fall. The critical distinction is not mass alone, but the interaction between shape (angle of attack, surface area) and aerodynamic forces. The paper airplane's flat, angled surface creates pressure differentials generating lift, whereas the brick's minimal surface area and blunt shape produce negligible lift relative to its weight, ensuring a rapid descent regardless of comparative weight."
+    },
+    {
+      "order": 6,
+      "stage": "rebuttal",
+      "role_key": "strategist",
+      "role": "استراتيجي المنتج وناقد السيناريوهات",
+      "model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+      "stance": "changed",
+      "text": "الموقف: غيّرت رأيي.  \nأقوى نقطة عند المعماري الإبداعي: التركيز على فرق الضغط وزيادة مساحة السطح بالنسبة للوزن، وهو argumento قوي يوضح أن الخفة ليست كافية وحدها.  \nأقوى نقطة عند كبير المهندسين: التركيز على أن الرفع يعتمد على الهندسة الشكلية (زاوية الهجوم، فرق الضغط) وليس على الوزن، وهو argument أساسي يوضح أن الطيارة لا تطير بسبب خفتها بل بسبب تصميمها.  \nبعد مراجعة الحجج، انتقلت إلى رأي كبير المهندسين؛ الحجة القاطعة هي أن الرفع يُنتج عندما يتجاوز القوة الدافعة (الرفع) وزن الجسم، وأن شكل الطيارة (المائل، المساحة الكبيرة) يخلق فرق ضغط يُولّد رفعًا كافيًا بينما الطوبة لا تُنتج رفعًا يُذكر.  \nأهم عامل يفسر الفرق: نسبة الرفع إلى الوزن (الرفع الديناميكي الناتج عن الشكل) مقارنةً بمقاومة الهوا إلى الوزن."
     }
   ],
   "rounds": {
@@ -49,22 +67,22 @@
       {
         "role_key": "architect",
         "role": "المعماري الإبداعي وتجربة المستخدم",
-        "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
-        "text": "**القرار:** العامل الحاسم هو **نسبة مساحة السطح إلى الكتلة (الحمل الجناحي)**، التي تحدد قدرة الجسم على توليد قوة رفع ومقاومة هواء تتغلب على وزنه.\n\n**الحجة 1 (معايير 1، 2، 4):** الطيارة الورقية تطير لأنها صُممت بسطح مسطح كبير (مساحة ~0.04 م²) وكتلة ضئيلة (~5 جم)، مما يعطي حملًا جناحيًا منخفضًا جدًا (~1.2 نيوتن/م²). عند رميها، ينحرف الهواء لأسفل عن سطحها المائل (زاوية هجوم)، فيولد قوة رد فعل لأعلى (رفع ديناميكي) وقوة سحب كبيرة للخلف. لأن كتلتها صغيرة، فإن التسارع الناتج عن هذه القوى (قوة/كتلة) كافٍ لإبطاء سقوطها وتحويل المسار لأمام. الطوبة ذات الكتلة الكبيرة (~2.5 كجم) والسطح الصغير (~0.01 م²) تحمل حملًا جناحيًا هائلاً (~2500 نيوتن/م²)؛ القوى الهوائية عليها تصبح مهملة نسبة لوزنها، فتسقط سقوطًا حرًا تقريبًا.\n\n**الحجة 2 (معايير 3، 5، 6):** \"الخفة\" وحدها لا تطير؛ ورقة مطوية ككرة تسقط بسرعة رغم خفتها لأن مساحتها انكمشت فزادت سرعتها الطرفية. الطيارة لا تطير بجناح إيروديناميكي حقيقي (لا يوجد انحناء يولد دورة)، بل تعتمد على **انحراف الهواء النيوتوني** (مسطح مائل يدفع الهواء لأسفل) ومقاومة الضغط. الفرق الجوهري ليس الوزن، بل **هندسة توزيع الكتلة على المساحة**.\n\n**الاعتراض الأقوى:** \"الطيارة تطير لأن شكلها انسيابي يقلل المقاومة\".\n**الرد:** الطيارة الورقية *ليست* انسيابية (معامل سحب Cd ~1.2-2.0)، بل مسطحة وعالية السحب. انسيابية الطوبة أفضل نسبيًا. الطيران هنا ناتج عن *استغلال* السحب والرفع الناتج عن المساحة الكبيرة، لا تقليل السحب.",
+        "model": "nvidia/nemotron-3.5-super-vl:free",
+        "text": "القرار: الطيارة الورقية تطير لأن شكلها المسطح يخلق رفعًا هوائيًا كافٍ لمقاومة وزنها، بينما الطوبة لا ترفع لأن كتلتها كبيرة مقارنة بمساحة سطحها، وليس لأن الطيارة «أخف».\n\nالحجة الأولى: عندما تتحرك الطيارة في الهواء، ينحرف تيار الهواء لأسفل عند حافتها، فتُولد قوة رفع لأعلى بسبب فرق الضغط وزاوية الهجوم. الطيارة الورقية تمتلك مساحة سطح واسعة بالنسبة لوزنها الخفيف، لذا الرفع يتغلب على الجاذبية. أما الطوبة فمساحتها صغيرة بالنسبة لكتلتها، فلا ينتج رفع كافٍ.\n\nالحجة الثانية: المقاومة الهوائية تبطئ الطيارة تدريجيًا، لكنها لا تمنع الرفع الأولي؛ الطيارة لا تحلق مثل طائرة بمحرك، بل تنزلق وتتباطأ حتى تسقط. الطوبة تسقط بسرعة لأن جاذبيتها تفوق أي مقاومة هوائية أو رفع ضئيل.\n\nأقوى اعتراض: قد يقال إن الطيارة تطير لأنها خفيفة. الرد: الخفة وحدها لا تطير؛ ورقة مcrumpled ثقيلة نسبيًا لمساحتها تسقط مثل الطوبة تقريبًا. الحاكم هو نسبة الرفع إلى الوزن، وليس الوزن بمفرده.",
         "error": ""
       },
       {
         "role_key": "engineer",
         "role": "كبير المهندسين ومراجع المعمارية",
         "model": "nvidia/nemotron-3.5-lightning:free",
-        "text": "قرار: الفرق في السلوك بين الطيارة الورقية والطوبة يعود بشكل أساسي إلى نسبة الرفع إلى الوزن، وليس الخفة المطلقة.\n\nالحجة الأولى: الطيارة الورقية تمتلك مساحة سطح واسعة وانحرافًا في المقدمة (زاوية هجوم)، مما يولد ضغطًا أعلى أسفل السطح وأعلى منه، مما ينتج عنه قوة رفع (Lift) توازن قوة الجاذبية. الطوبة ذات سطح أملس وحاد، لذا تصطدم بالهواء بقوة مقاومة (Drag) كبيرة ولا تولد رفعًا ذا قيمة تذكر، مما يجعلها تسقط بسرعة.\n\nالحجة الثانية: الوزن وحده لا يحدد المصير؛ فالطيارة قد تكون أخف من الطوبة، لكن إذا كانت مقاومتها عالية أو lacking surface area، فلن تطير. الطيران يحدث عندما تكون قوة الرفع أكبر من الوزن، ومقاومة الهواء أقل من الدفع المتوفر. الطوبة كتلتها كبيرة بالنسبة لمساحتها السطحية، بينما الطيارة العكس، مما يجعل نسبة الرفع إلى الوزن لصالح الطيارة.\n\nأقوى اعتراض: قد يرى البعض أن الطيارة تطير لأنها \"أخف\" من الطوبة.\nرد: الخفة وحدها لا تطير الأشياء، فالطوبة لو صنعت من الفلين (أخف من الهواء) ستصعد، لكنها لن \"تطير\" في الهواء بفعل قوى الديناميكا الهوائية كطيارة، لأن الطيران يتطلب تفاعلًا مع الهواء عبر الشكل والحركة، وليس مجرد انخفاض الكثافة.",
+        "text": "قرار: الطيران ممكن عندما يتجاوز الرفع وزن الجسم، والمقاومة لا تمنع الحركة إذا وفرت القوة الدافعة طاقة كافية. الفرق الجوهري بين الطيارة الورقية والطوبة يكمن في الهندسة الشكلية وليس في الوزن alone، فالطيارة مصممة لخلق فرق ضغط عبر سطحها المائل (زاوية الهجوم)، بينما الطوبة كتلة صلبة ذات سطح صغير وزاوية هجوم صفرية بالنسبة للهواء المتحرك.\n\nحجتان:\n1. **الرفع الديناميكي:** الطيارة الورقية بسطحها المسطح المائل تواجه الهواء فتحدث قوة رفع بسبب فرق الضغط بين السطح العلوي والمنخفض، بينما الطوبة ذات السطح الصغير والزوايا العمودية لا تخلق هذا الفرق، بل تمتص طاقة الهواء (مقاومة) فتتباطأ بسرعة.\n2. **نسبة الرفع للوزن:** حتى لو كانت الطيارة أثقل من الطوبة، يمكنها الطيران إذا أنتجت قوة رفع أكبر من وزنها، whereas الطوبة وزنها كبير جداً مقارنة بمساحتها السطحية، مما يجعل أي قوة رفع تنتج عنها ضئيلة جداً مقارنة بوزنها، فتسقط فور إطلاقها.\n\nأقوى اعتراض: البعض قد يرى أن الطيارة تطير لأنها \"أخف\" من الطوبة.\nرد: هذه إجابة ضعيفة؛ الخفة وحدها لا تطير شيئاً، فالطائرة الثقيلة يمكنها الطيران إذا أنتجت رفعاً كافياً، والطوبة لو كانت خفيفة جداً لكنها ذات شكل غير مناسب للهواء لstill تسقط بسبب الجاذبية دون مقاومة هوائية فعالة.",
         "error": ""
       },
       {
         "role_key": "strategist",
         "role": "استراتيجي المنتج وناقد السيناريوهات",
         "model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
-        "text": "الطَائِرَة الورقية تطير لأن شكلها (سطحها المسطح والزاوية المعقّبة) يخلق فرق ضغط بين السطح العلوي والسفلي، مما يولّد رفعًا يُعوض سحب الهواء، بينما الطوبة، بكونها كثيفة وحجمها صغير نسبيًا مقارنةً بسطحها، لا تُنتج رفعًا كافيًا؛ لذا لا يطير. أهم عامل يفسّر الفرق هو نسبة الرفع إلى الوزن، حيث إن الطيارة خفيفة الوزن مقارنةً بمساحتها السطحية التي تستقبل الهواء، بينما الطوبة ثقيلة بالنسبة لسطحها القليل.  \nالحجتان: (1) تفسير الرفع والمقاومة يوضح كيف أن زاوية الهجوم والسطح المنحني للطَائِرَة يخلقان فرق ضغط يُولّد رفعًا، بينما الطوبة لا تُنتج فرق ضغط يُذكر. (2) الوزن وحده غير كافٍ؛ فالأهم هو الرفع/الوزن، وهو ما يفسّر أن الطَائِرَة أخفّ من حيث الوزن الفعّال (نسبة الرفع) وليس فقط الوزن الفعلي.  \nأقوى اعتراض: قد يُقال إن الطَائِرَة تطير لأن وزنها خفيف، وهذا يُغفل أن الخفة وحدها لا تفسر الرفع.  \nالرد: الخفة لا تخلق رفعًا؛ ما يهم هو أن رفع الطَائِرَة exceeds وزنها بسبب توزّع الهواء حول شكلها، بينما الطوبة لا تحقق هذا الشرط.",
+        "text": "الطَائِرَة الورقية تطير لأن شكلها (سطحها المسطح والزاوية المعقّبة) يخلق فرق ضغط بين السطح العلوي والسفلي، مما يولّد رفعًا يُعوّض وزنًا خفيفًا مقارنةً بمقاومة الهوا. الطوبة، رغم أنها أخف من بعض الطائرات، تملك وزنًا أكبر نسبيًا على سطحها الصغير، ولا يُنتج رفعًا كافيًا، لذا تسقط. **أهم عامل يفسر الفرق: نسبة الرفع إلى الوزن (الرفع الناتج عن الشكل) مقارنةً بمقاومة الهوا إلى الوزن.**  \nالحجتان: (1) الطيارة تُنتج رفعًا ديناميكيًا بفضل شكلها الانسيابي، بينما الطوبة لا تُنتج رفعًا يُذكر؛ (2) وزن الطوبة أكبر نسبيًا على سطحها، فالمقاومة تسيطر على حركتها.  \nأقوى اعتراض: «الطَائِرَة أخف، لذا تطير»؛ رد: الخفة وحدها لا تفسر unless يفسّر أثرها على رفع/مقاومة، وهو غير كافٍ وفق المعيار 5.",
         "error": ""
       }
     ],
@@ -74,24 +92,24 @@
         "role": "المعماري الإبداعي وتجربة المستخدم",
         "model": "nvidia/nemotron-3.5-super-vl:free",
         "stance": "held",
-        "text": "الموقف: تمسكت برأيي.\n\nأقوى نقطة عند كبير المهندسين هي الربط بين زاوية الهجوم وتوليد الرفع عبر فرق الضغط، وهو وصف صحيح لسلوك الطيارة. وأقوى نقطة عند استراتيجي المنتج هي تأكيده أن الخفة وحدها لا تخلق رفعًا، بل تفاعل الشكل مع الهواء.\n\nلم أغير رأيي لأن أقوى اعتراض وُجّه إليّ هو الادعاء بأن الطيارة تطير بسبب كونها \"انسيابية وتقلل المقاومة\"، وهذا غير صحيح فيزيائيًا؛ الطيارة الورقية مسطحة وعالية السحب (معامل سحب Cd تقريبيًا 1.2-2.0)، unlike الطوبة الأكثر انسيابية نسبيًا. الطيران هنا ناتج عن استغلال السحب والرفع الديناميكي الناتج عن انحراف الهواء لأسفل، وليس عن تقليل المقاومة.\n\nالقرار الحاسم يبقى نسبة مساحة السطح إلى الكتلة (الحمل الجناحي)، التي تحدد ما إذا كانت القوى الهوائية قادرة على مواجهة الوزن وإبطاء السقوط. الطوبة كتلتها كبيرة مقارنة بسطحها، لذا القوى الهوائية عليها مهملة وتسقط سقوطًا حرًا تقريبًا.",
+        "text": "الموقف: تمسكت برأيي.\n\nأقوى نقطة عند كبير المهندسين هي الربط بين زاوية الهجوم وفرق الضغط، وعند استراتيجي المنتج التركيز على نسبة الرفع إلى الوزن كمقياس حاكم. لم أحرك موقفي لأن كلا العضوين يتفقان مع تحليلي الأساسي: الشكل والمساحة النسبية هما العاملان الحاسمان، وليس الخفة وحدها.\n\nأقوى اعتراض وُجّه إليّ هو الادعاء بأن الطيارة تطير لأنها «أخف». أرد عليه بأن الخفة وحدها لا تفسر الطيران؛ ورقة مcrumpled خفيفة قد تسقط بسرعة قريبة من الطوبة بسبب ضعف الرفع بالنسبة لمساحتها. الحاكم هو توازن القوى: الرفع الديناميكي الناتج عن شكل الطيارة وزاوية هجومها مقابل وزنها، مع مراعاة مقاومة الهواء التي تبطئها تدريجيًا. الطيارة لا تحلق مثل طائرة حقيقية بمحرك وجناح إيروديناميكي، بل تنزلق brevemente ثم تسقط عندما تنخفض سرعتها ويضعف الرفع. الطوبة، بكتلتها الكبيرة مقارنة بمساحتها السطحية الصغيرة، لا تنتج رفعًا كافيًا لمقاومة جاذبيتها، لذا تسقط فورًا. الأهم هو نسبة الرفع إلى الوزن، وليس الوزن بمفرده.",
         "error": ""
       },
       {
         "role_key": "engineer",
         "role": "كبير المهندسين ومراجع المعمارية",
-        "model": "",
-        "stance": "unknown",
-        "text": "",
-        "error": "baidu/ernie-5.5-flash-preview:free: HTTP 404: {\"error\":{\"message\":\"This model is unavailable for free. The paid version is available now - use this slug instead: baidu/ernie-5.5-flash-preview\",\"code\":404},\"user_id\":\"user_3MCsnGPBPm0tbTZ11zBsYGrWeUZ\"} | recursive/flint-v1.0:free: HTTP 404: {\"error\":{\"message\":\"recursive/flint-v1.0:free is no longer available on OpenRouter: no provider serves this model anymore. See available models at https://openrouter.ai/models\",\"code\":404},\"user_id\":\"user_3MCsnGPBPm0tbTZ11zBsYGrWeUZ\"} | particle-ai/particle-1:free: HTTP 404: {\"error\":{\"message\":\"This model is unavailable for free. The paid version is available now - use this slug instead: particle-ai/particle-1\",\"code\":404},\"user_id\":\"user_3MCsnGPBPm0tbTZ11zBsYGrWeUZ\"} | openrouter/free: Output truncated at max_tokens; retrying another free endpoint"
+        "model": "nvidia/nemotron-3.5-lightning:free",
+        "stance": "held",
+        "text": "الموقف: تمسكت برأيي\n\nرأى الأعضاء أن الفرق الجوهري يكمن في \"نسبة الرفع للوزن\" و\"الهندسة الشكلية\". strongest objection centered on the claim that paper airplanes fly simply because they are \"lighter\". While I acknowledge that weight is a factor, I maintain that it is not the primary or sole determinant. A heavy glider can fly if its shape generates sufficient lift; conversely, a light object with poor aerodynamics (like a crumpled paper ball or a brick) will fall. The critical distinction is not mass alone, but the interaction between shape (angle of attack, surface area) and aerodynamic forces. The paper airplane's flat, angled surface creates pressure differentials generating lift, whereas the brick's minimal surface area and blunt shape produce negligible lift relative to its weight, ensuring a rapid descent regardless of comparative weight.",
+        "error": ""
       },
       {
         "role_key": "strategist",
         "role": "استراتيجي المنتج وناقد السيناريوهات",
-        "model": "",
-        "stance": "unknown",
-        "text": "",
-        "error": "inclusionai/ling-3.2-flash:free: HTTP 404: {\"error\":{\"message\":\"This model is unavailable for free. The paid version is available now - use this slug instead: inclusionai/ling-3.2-flash\",\"code\":404},\"user_id\":\"user_3MCsnGPBPm0tbTZ11zBsYGrWeUZ\"} | particle-ai/particle-1:free: HTTP 404: {\"error\":{\"message\":\"This model is unavailable for free. The paid version is available now - use this slug instead: particle-ai/particle-1\",\"code\":404},\"user_id\":\"user_3MCsnGPBPm0tbTZ11zBsYGrWeUZ\"} | recursive/flint-v1.0:free: HTTP 404: {\"error\":{\"message\":\"recursive/flint-v1.0:free is no longer available on OpenRouter: no provider serves this model anymore. See available models at https://openrouter.ai/models\",\"code\":404},\"user_id\":\"user_3MCsnGPBPm0tbTZ11zBsYGrWeUZ\"} | openrouter/free: Output truncated at max_tokens; retrying another free endpoint"
+        "model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+        "stance": "changed",
+        "text": "الموقف: غيّرت رأيي.  \nأقوى نقطة عند المعماري الإبداعي: التركيز على فرق الضغط وزيادة مساحة السطح بالنسبة للوزن، وهو argumento قوي يوضح أن الخفة ليست كافية وحدها.  \nأقوى نقطة عند كبير المهندسين: التركيز على أن الرفع يعتمد على الهندسة الشكلية (زاوية الهجوم، فرق الضغط) وليس على الوزن، وهو argument أساسي يوضح أن الطيارة لا تطير بسبب خفتها بل بسبب تصميمها.  \nبعد مراجعة الحجج، انتقلت إلى رأي كبير المهندسين؛ الحجة القاطعة هي أن الرفع يُنتج عندما يتجاوز القوة الدافعة (الرفع) وزن الجسم، وأن شكل الطيارة (المائل، المساحة الكبيرة) يخلق فرق ضغط يُولّد رفعًا كافيًا بينما الطوبة لا تُنتج رفعًا يُذكر.  \nأهم عامل يفسر الفرق: نسبة الرفع إلى الوزن (الرفع الديناميكي الناتج عن الشكل) مقارنةً بمقاومة الهوا إلى الوزن.",
+        "error": ""
       }
     ],
     "verdict": {
@@ -99,24 +117,14 @@
       "role": "الحكم",
       "model": "",
       "text": "",
-      "error": "inclusionai/ling-3.2-flash:free: HTTP 404: {\"error\":{\"message\":\"This model is unavailable for free. The paid version is available now - use this slug instead: inclusionai/ling-3.2-flash\",\"code\":404},\"user_id\":\"user_3MCsnGPBPm0tbTZ11zBsYGrWeUZ\"} | baidu/ernie-5.5-flash-preview:free: HTTP 404: {\"error\":{\"message\":\"This model is unavailable for free. The paid version is available now - use this slug instead: baidu/ernie-5.5-flash-preview\",\"code\":404},\"user_id\":\"user_3MCsnGPBPm0tbTZ11zBsYGrWeUZ\"} | particle-ai/particle-1:free: HTTP 404: {\"error\":{\"message\":\"This model is unavailable for free. The paid version is available now - use this slug instead: particle-ai/particle-1\",\"code\":404},\"user_id\":\"user_3MCsnGPBPm0tbTZ11zBsYGrWeUZ\"} | openrouter/free: Output truncated at max_tokens; retrying another free endpoint"
+      "error": "nvidia/nemotron-3-ultra-550b-a55b:free: Request timeout | z-ai/glm-5.3:free: HTTP 429: {\"error\":{\"message\":\"Provider returned error\",\"code\":429,\"metadata\":{\"raw\":\"z-ai/glm-5.3:free is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: https://openrouter.ai/workspaces/default/byok\",\"provi | z-ai/glm-5.3:free: HTTP 429: {\"error\":{\"message\":\"Provider returned error\",\"code\":429,\"metadata\":{\"raw\":\"z-ai/glm-5.3:free is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: https://openrouter.ai/workspaces/default/byok\",\"provi | google/gemma-4-31b-it:free: HTTP 429: {\"error\":{\"message\":\"Provider returned error\",\"code\":429,\"metadata\":{\"raw\":\"google/gemma-4-31b-it:free is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: https://openrouter.ai/workspaces/default/byo | google/gemma-4-31b-it:free: HTTP 429: {\"error\":{\"message\":\"Provider returned error\",\"code\":429,\"metadata\":{\"raw\":\"google/gemma-4-31b-it:free is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: https://openrouter.ai/workspaces/default/byo"
     }
   },
   "failures": [
     {
-      "stage": "rebuttal",
-      "role": "كبير المهندسين ومراجع المعمارية",
-      "error": "baidu/ernie-5.5-flash-preview:free: HTTP 404: {\"error\":{\"message\":\"This model is unavailable for free. The paid version is available now - use this slug instead: baidu/ernie-5.5-flash-preview\",\"code\":404},\"user_id\":\"user_3MCsnGPBPm0tbTZ11zBsYGrWeUZ\"} | recursive/flint-v1.0:free: HTTP 404: {\"error\":{\"message\":\"recursive/flint-v1.0:free is no longer available on OpenRouter: no provider serves this model anymore. See available models at https://openrouter.ai/models\",\"code\":404},\"user_id\":\"user_3MCsnGPBPm0tbTZ11zBsYGrWeUZ\"} | particle-ai/particle-1:free: HTTP 404: {\"error\":{\"message\":\"This model is unavailable for free. The paid version is available now - use this slug instead: particle-ai/particle-1\",\"code\":404},\"user_id\":\"user_3MCsnGPBPm0tbTZ11zBsYGrWeUZ\"} | openrouter/free: Output truncated at max_tokens; retrying another free endpoint"
-    },
-    {
-      "stage": "rebuttal",
-      "role": "استراتيجي المنتج وناقد السيناريوهات",
-      "error": "inclusionai/ling-3.2-flash:free: HTTP 404: {\"error\":{\"message\":\"This model is unavailable for free. The paid version is available now - use this slug instead: inclusionai/ling-3.2-flash\",\"code\":404},\"user_id\":\"user_3MCsnGPBPm0tbTZ11zBsYGrWeUZ\"} | particle-ai/particle-1:free: HTTP 404: {\"error\":{\"message\":\"This model is unavailable for free. The paid version is available now - use this slug instead: particle-ai/particle-1\",\"code\":404},\"user_id\":\"user_3MCsnGPBPm0tbTZ11zBsYGrWeUZ\"} | recursive/flint-v1.0:free: HTTP 404: {\"error\":{\"message\":\"recursive/flint-v1.0:free is no longer available on OpenRouter: no provider serves this model anymore. See available models at https://openrouter.ai/models\",\"code\":404},\"user_id\":\"user_3MCsnGPBPm0tbTZ11zBsYGrWeUZ\"} | openrouter/free: Output truncated at max_tokens; retrying another free endpoint"
-    },
-    {
       "stage": "verdict",
       "role": "الحكم",
-      "error": "inclusionai/ling-3.2-flash:free: HTTP 404: {\"error\":{\"message\":\"This model is unavailable for free. The paid version is available now - use this slug instead: inclusionai/ling-3.2-flash\",\"code\":404},\"user_id\":\"user_3MCsnGPBPm0tbTZ11zBsYGrWeUZ\"} | baidu/ernie-5.5-flash-preview:free: HTTP 404: {\"error\":{\"message\":\"This model is unavailable for free. The paid version is available now - use this slug instead: baidu/ernie-5.5-flash-preview\",\"code\":404},\"user_id\":\"user_3MCsnGPBPm0tbTZ11zBsYGrWeUZ\"} | particle-ai/particle-1:free: HTTP 404: {\"error\":{\"message\":\"This model is unavailable for free. The paid version is available now - use this slug instead: particle-ai/particle-1\",\"code\":404},\"user_id\":\"user_3MCsnGPBPm0tbTZ11zBsYGrWeUZ\"} | openrouter/free: Output truncated at max_tokens; retrying another free endpoint"
+      "error": "nvidia/nemotron-3-ultra-550b-a55b:free: Request timeout | z-ai/glm-5.3:free: HTTP 429: {\"error\":{\"message\":\"Provider returned error\",\"code\":429,\"metadata\":{\"raw\":\"z-ai/glm-5.3:free is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: https://openrouter.ai/workspaces/default/byok\",\"provi | z-ai/glm-5.3:free: HTTP 429: {\"error\":{\"message\":\"Provider returned error\",\"code\":429,\"metadata\":{\"raw\":\"z-ai/glm-5.3:free is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: https://openrouter.ai/workspaces/default/byok\",\"provi | google/gemma-4-31b-it:free: HTTP 429: {\"error\":{\"message\":\"Provider returned error\",\"code\":429,\"metadata\":{\"raw\":\"google/gemma-4-31b-it:free is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: https://openrouter.ai/workspaces/default/byo | google/gemma-4-31b-it:free: HTTP 429: {\"error\":{\"message\":\"Provider returned error\",\"code\":429,\"metadata\":{\"raw\":\"google/gemma-4-31b-it:free is temporarily rate-limited upstream. Please retry shortly, or add your own provider key to use your own limits: https://openrouter.ai/workspaces/default/byo"
     }
   ]
 }
