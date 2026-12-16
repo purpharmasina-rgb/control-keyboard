@@ -35,7 +35,7 @@ DEFAULT_JSON_FILE = Path("council_output.json")
 OUTPUT_MARKER = "<!-- COUNCIL:OUTPUT -->"
 DONE_MARKER = "<!-- COUNCIL_DONE -->"
 PARTIAL_PREFIX = "<!-- COUNCIL_PARTIAL:"
-TIMEOUT = (10, 25)
+TIMEOUT = (10, 90)
 
 STAGE_BLIND = "blind"
 STAGE_REBUTTAL = "rebuttal"
@@ -97,8 +97,11 @@ JUDGE: Dict[str, Any] = {
         "nvidia/nemotron-3-ultra-550b-a55b:free",
         "z-ai/glm-5.3:free",
         "google/gemma-4-31b-it:free",
+        "google/gemma-4-26b-a4b-it:free",
+        "recursive/flint-v1.1:free",
         "nvidia/nemotron-3.5-super-vl:free",
         "nvidia/nemotron-3.5-lightning:free",
+        "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
     ],
 }
 
@@ -569,6 +572,8 @@ def ask_role(
                 continue
             if "429" in str(error) and attempt == 0:
                 sleep(3)
+                continue
+            if "timeout" in str(error).lower() and attempt == 0:
                 continue
             break
     return "", "", " | ".join(errors[-6:])
