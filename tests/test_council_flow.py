@@ -242,7 +242,33 @@ class CouncilFlowTests(unittest.TestCase):
         self.assertEqual(len(payload["segments"]), 7)
         self.assertIn(cr.DONE_MARKER, self.council.read_text(encoding="utf-8"))
 
-    # 15) الموديل الحقيقي بلا مفتاح يفشل بوضوح
+    # 15) العضو يحتفظ بموديله بين الجولتين، والحكم يتجنب موديلات الأعضاء
+    def test_members_keep_their_model_and_judge_avoids_them(self):
+        blind_models = {item.role_key: item.model for item in self.run.blind}
+        rebuttal_models = {item.role_key: item.model for item in self.run.rebuttals}
+        self.assertEqual(blind_models, rebuttal_models)
+        self.assertNotIn(self.run.verdict.model, set(blind_models.values()))
+
+    # 16) البتر يعيد المحاولة بميزانية إخراج أكبر
+    def test_truncated_answer_is_retried_with_bigger_budget(self):
+        class TruncatingBackend(cr.StubBackend):
+            def __init__(self):
+                super().__init__()
+                self.budgets = []
+
+            def complete_once(self, model_id, prompt, meta):
+                self.budgets.append(meta["max_tokens"])
+                if meta["max_tokens"] < 2000:
+                    self.calls.append({"model": model_id, "prompt": prompt, **meta})
+                    return "", model_id, "Output truncated at max_tokens; retrying another free endpoint"
+                return super().complete_once(model_id, prompt, meta)
+
+        backend = TruncatingBackend()
+        run = cr.run_council(self.cfg, backend, log=lambda *a, **k: None, sleep=lambda s: None)
+        self.assertTrue(run.complete)
+        self.assertIn(3000, backend.budgets)
+
+    # 17) الموديل الحقيقي بلا مفتاح يفشل بوضوح
     def test_openrouter_without_key_fails_cleanly(self):
         with self.assertRaises(cr.CouncilBackendError):
             cr.OpenRouterBackend("")
