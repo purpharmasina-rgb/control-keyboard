@@ -32,6 +32,9 @@ jobs:
       - name: فحص Syntax قبل التشغيل
         run: python -m py_compile council_runner.py
 
+      - name: اختبار التدفق بموديل وهمي بدون مفتاح وبدون شبكة
+        run: python -m unittest discover -s tests -v
+
       - name: تشغيل جلسة المجلس
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
@@ -42,7 +45,7 @@ jobs:
         run: |
           git config --local user.email "council-bot@github.com"
           git config --local user.name "AI Council Bot"
-          git add council.md
+          git add council.md council_output.json
           if git diff --cached --quiet; then
             echo "لا توجد تغييرات لحفظها."
             exit 0
